@@ -1,13 +1,20 @@
-# Kommune-Norge v0.4 – drift, bemanning og økonomisk styring
+# Kommune-Norge v0.4.1 – selvstendig kollektivplanlegging
 En original, fiktiv norsk kommune- og bybyggingssimulator. Ingen reklame, ingen kjøp i appen, ingen ekstern database.
 
-## Oppdatering fra 0.1, 0.2 eller 0.3
+## Oppdatering fra 0.1, 0.2, 0.3 eller 0.4
 1. Åpne eksisterende spill, velg ☰ > Eksporter lagring på enheten du spiller på.
 2. Pakk ut ZIP-en og last opp **alle 11 filene inni** til roten av det samme GitHub-prosjektet. Ikke opprett et nytt prosjekt eller endre nettadresse.
 3. Commit changes. Vent til GitHub Pages har publisert.
 4. Åpne nettappen mens du er på nett. Lukk og åpne igjen ved behov hvis den gamle versjonen fortsatt er cachet.
 5. v0.3-lagringer beholdes på samme kart og får driftsregnskap og årsrammer. Gamle v0.1/v0.2-lagringer migreres til 72 × 54-kart. Bevarer kommune, økonomi, dato, bygg, veier, soner, bommer, parkering og historikk. Gamle kartkoordinater justeres til større kart; noen startvirksomheter kan legges til ledige tomter i etablerte kommuner.
 6. **Ikke slett nettstedsdata**. Importer sikkerhetskopi via ☰ hvis nødvendig. Import erstatter aktivt spill.
+
+## Nytt i 0.4.1
+- Samferdsel kan selv etablere holdeplasser, kjøpe busser og sette nye ruter i drift. Gå til Kommune > Administrasjon > Samferdsel > Åpne direktør > Endre budsjett og mandat. Aktiver delegasjon og automatisk ruteplanlegging. Velg Vekst eller Balansert. Direktøren vurderer en rute straks ved vedtak, deretter vekst månedlig, balansert kvartalsvis (første vurdering skjer neste måned også ved eksisterende ruter).
+- Ruteplanlegging søker sammenhengende, trafikkerbare veier nær bebyggelse i åpne områder. Eksisterende stopp kan gjenbrukes. Den prioriterer nye områder, og stopper når dekningen er god nok, årsrammen er brukt opp eller fri likviditet er for lav. En rute med driftsunderskudd kan bli utsatt hvis den truer driftsreserven. Maks én ny rute per spillmåned.
+- Busskjøp og nye stopp trekkes fra både etatens prosjektramme og kommunens disponible investeringsramme; bussdrift og billettinntekter inngår i ordinær drift. Sparemandat eller avslått delegasjon stopper nye investeringer. Fungerende eksisterende ruter beholdes; manuelle ruter endres ikke automatisk.
+- Kollektiv og direktørens dialog viser status, siste vurdering, kostnad, passasjerer og prognose. Velg Vurder ny bussrute nå for umiddelbar vurdering. Alle ruter kan redigeres/fjernes manuelt. Ruteplanleggeren kan etablere nye tilbud senere når et område igjen mangler dekning.
+- Eksisterende v0.4-lagring beholder kart, budsjett, ruter og øvrig fremdrift. Ingen ny lagringsnøkkel.
 
 ## Nytt i 0.4
 - Trykk et kommunalt bygg på kartet og Åpne drift og eiendom. Se inntekter, kostnader, årsverk, lønn, andre utgifter, vedtatt årsbudsjett, tjenestekvalitet og siste måned.

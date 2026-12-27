@@ -212,10 +212,133 @@ function createRoute(){if(routeDraft.length<2){toast("Velg minst to stopp.");ret
 }
 function routeForm(r,ids,path){
  let names=ids.map(id=>state.stops.find(s=>s.id===id)?.name||"Fjernet stopp");
- form(r?"Rediger bussrute":"Ny bussrute",field("Rutenavn","name",r?.name||"Linje "+(state.routes.length+1),"text")+field("Billettpris (kr)","fare",r?.fare??34,"number",0,150)+field("Avganger per time","frequency",r?.frequency??4,"number",1,20)+field("Antall busser","buses",r?.buses??3,"number",1,50)+check("Ruten er i drift","active",r?.active??true)+'<p class="sub">'+names.map(esc).join(" → ")+' · '+path.length+' veiruter. Ny buss koster 2 mill. kr.</p>',"Lagre bussrute",f=>{let count=+f.get("buses"),cost=Math.max(0,count-(r?.buses||0))*2;if(!spend(cost))return;let data={name:String(f.get("name")),fare:+f.get("fare"),frequency:+f.get("frequency"),buses:count,stops:ids,path,active:f.has("active")};if(r)Object.assign(r,data);else state.routes.push({id:state.nextId++,...data});routeDraft=[];save();closeModal();setTool("inspect");toast("Bussruten er lagret.")});
+ form(r?"Rediger bussrute":"Ny bussrute",field("Rutenavn","name",r?.name||"Linje "+(state.routes.length+1),"text")+field("Billettpris (kr)","fare",r?.fare??34,"number",0,150)+field("Avganger per time","frequency",r?.frequency??4,"number",1,20)+field("Antall busser","buses",r?.buses??3,"number",1,50)+check("Ruten er i drift","active",r?.active??true)+'<p class="sub">'+names.map(esc).join(" → ")+' · '+path.length+' veiruter. Ny buss koster 2 mill. kr.</p>',"Lagre bussrute",f=>{let count=+f.get("buses"),cost=Math.max(0,count-(r?.buses||0))*2;if(!spend(cost))return;let data={name:String(f.get("name")),fare:+f.get("fare"),frequency:+f.get("frequency"),buses:count,stops:ids,path,active:f.has("active")};if(r)Object.assign(r,data,{managedBy:null});else state.routes.push({id:state.nextId++,...data});routeDraft=[];save();closeModal();setTool("inspect");toast("Bussruten er lagret.")});
 }
-function renderTransit(){let rows=state.routes.map(r=>({r,...transitStats(r)}));$("#main").innerHTML='<section class="panel"><div class="row"><h2>Kollektivtransport</h2>'+button("Ny holdeplass","stop","primary")+'</div><p>'+state.stops.length+' holdeplasser · '+state.routes.length+' bussruter</p><div class="actions">'+button("Tegn bussrute","route")+button("Vis kartet","map")+'</div></section><div class="business-stats"><div><small>Passasjerer / mnd.</small><strong>'+fmt(rows.reduce((n,a)=>n+a.riders,0))+'</strong></div><div><small>Billettinntekter</small><strong>'+kr(rows.reduce((n,a)=>n+a.revenue,0))+'</strong></div><div><small>Drift</small><strong>'+kr(rows.reduce((n,a)=>n+a.cost,0))+'</strong></div></div><div class="stack">'+rows.map(a=>'<article class="card"><div class="row"><h3>'+esc(a.r.name)+'</h3><span class="pill '+(a.valid?"good":"warn")+'">'+(a.valid?"Aktiv":"Ikke trafikkerbar")+'</span></div><p>'+a.r.stops.length+' stopp · '+a.r.buses+' busser · '+a.r.fare+' kr</p><div class="row"><span>'+fmt(a.riders)+' passasjerer / mnd.</span><b>'+kr(a.net)+'</b></div><div class="actions">'+button("Rediger","edit-"+a.r.id)+button("Vis","show-"+a.r.id)+button("Fjern","del-"+a.r.id,"danger")+'</div></article>').join("")+'</div>';
- hook(v=>{if(v==="stop"){setTool("busstop");return}if(v==="route"){setTool("busroute");return}if(v==="map"){closePanel();return}let id=+v.split("-")[1],r=state.routes.find(x=>x.id===id);if(v.startsWith("edit"))routeForm(r,r.stops,r.path);else if(v.startsWith("show")){let p=r.path[0];if(p){pan={x:(W/2-p.x)*matrix.cell,y:(H/2-p.y)*matrix.cell};closePanel()}}else{modal("Fjern bussrute",'<p>Fjerne '+esc(r.name)+'? Bussene selges ikke automatisk.</p><div class="actions">'+button("Fjern ruten","yes","danger")+'</div>');hook(()=>{state.routes=state.routes.filter(x=>x.id!==id);save();closeModal();render()},$("#modalBody"))}},$("#main")); }
+// Delegated municipal transit planning. Existing/manual routes are never changed.
+function transitPlanState(s=state){
+ const u=s.admin.units.traffic;
+ u.transit??={enabled:true,lastCheck:null,lastBuilt:null,status:"Direktøren har ennå ikke vurdert bussnettet.",project:null};
+ return u.transit;
+}
+function transitCoverage(){
+ const active=state.routes.filter(r=>r.active&&transitStats(r).valid);
+ const served=new Set(active.flatMap(r=>r.stops));
+ const stops=state.stops.filter(s=>served.has(s.id));
+ return {active,stops,covered:(x,y)=>stops.some(s=>Math.abs(s.x-x)+Math.abs(s.y-y)<=3)};
+}
+function transitRoadDemand(x,y){
+ let demand=0;
+ // The map is a stylized representation: developed homes and destinations near a road create demand.
+ for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+  const dist=Math.abs(dx)+Math.abs(dy);if(!dist||dist>2)continue;
+  const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=W||ny>=H||!isOpen(nx,ny))continue;
+  const t=tile(nx,ny),weight=dist===1?1:.48;
+  if(t.zone&&t.level>0)demand+=weight*t.level*(t.zone==="residential"?2:t.zone==="commercial"?1.8:1.2);
+  if(t.asset){const a=byId(t.asset);if(a)demand+=weight*(["school","secondary","upper","terminal","care","townhall"].includes(a.type)?5:2.5);}
+ }
+ return demand;
+}
+function transitRoadTree(origin){
+ const start=origin.y*W+origin.x,queue=[start],previous=new Map([[start,-1]]),distance=new Map([[start,0]]);
+ for(let i=0;i<queue.length;i++){
+  const k=queue[i],x=k%W,y=Math.floor(k/W),d=distance.get(k);if(d>=25)continue;
+  for(const [nx,ny] of [[x-1,y],[x+1,y],[x,y-1],[x,y+1]]){
+   const next=ny*W+nx;if(!roadUsable(nx,ny)||previous.has(next))continue;
+   previous.set(next,k);distance.set(next,d+1);queue.push(next);
+  }
+ }
+ return {queue,distance,path(end){let p=[];for(let k=end;k!==-1;k=previous.get(k))p.push({x:k%W,y:Math.floor(k/W)});return p.reverse();}};
+}
+function transitPlanCandidate(){
+ const coverage=transitCoverage(),demand=new Map(),roads=[];
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(roadUsable(x,y)){
+  const weight=transitRoadDemand(x,y),covered=coverage.covered(x,y);
+  if(weight>0){const p={x,y,k:y*W+x,weight,unserved:!covered};roads.push(p);demand.set(p.k,p);}
+ }
+ if(!roads.length)return {reason:"Ingen trafikkerbare veier nær boliger eller virksomheter."};
+ const unserved=roads.filter(r=>r.unserved);
+ if(unserved.length<2)return {reason:"Bussnettet dekker allerede de fleste bebygde områdene."};
+ // Select geographically distinct origins before tracing paths through the road graph.
+ const origins=[];
+ for(const p of [...unserved].sort((a,b)=>b.weight-a.weight||a.k-b.k)){
+  if(origins.every(a=>Math.abs(a.x-p.x)+Math.abs(a.y-p.y)>=3))origins.push(p);
+  if(origins.length>=18)break;
+ }
+ const existing=new Map(state.stops.filter(s=>roadUsable(s.x,s.y)).map(s=>[s.y*W+s.x,s]));
+ let best=null;
+ for(const origin of origins){
+  const tree=transitRoadTree(origin);
+  for(const endKey of tree.queue){
+   const endpoint=demand.get(endKey),length=tree.distance.get(endKey);
+   if(length<5||!endpoint||endpoint.weight<1)continue;
+   const path=tree.path(endKey),points=[path[0]];
+   // Place a stop every 3–5 road cells; favor existing stops or nearby destinations.
+   for(let i=4;i<path.length-3;i+=4){
+    const choices=[i-1,i,i+1].filter(j=>j>0&&j<path.length-1&&Math.abs(path[j].x-points.at(-1).x)+Math.abs(path[j].y-points.at(-1).y)>=2);
+    if(!choices.length)continue;
+    choices.sort((a,b)=>{
+     const rank=j=>{let k=path[j].y*W+path[j].x;return (existing.has(k)?4:0)+(demand.get(k)?.weight||0)+(demand.get(k)?.unserved?2:0)};
+     return rank(b)-rank(a)||a-b;
+    });
+    points.push(path[choices[0]]);
+   }
+   points.push(path.at(-1));
+   const newCoverage=unserved.filter(p=>points.some(s=>Math.abs(s.x-p.x)+Math.abs(s.y-p.y)<=3));
+   if(newCoverage.length<2)continue;
+   const gain=newCoverage.reduce((n,p)=>n+p.weight,0);
+   if(gain<5)continue;
+   const stops=points.map(p=>({...p,existing:existing.get(p.y*W+p.x)||null}));
+   const newStops=stops.filter(s=>!s.existing).length;
+   // One bus on shorter lines, two on longer corridors. More can be added manually.
+   const buses=path.length>16?2:1,frequency=buses===2?3:2;
+   const route={name:"",fare:34,frequency,buses,stops:stops.map((_,i)=>i),path,active:true};
+   const forecast=transitStats(route),cost=buses*2+newStops*.12;
+   const score=gain/(1+cost*.24+path.length*.018);
+   if(!best||score>best.score)best={route,stops,cost,forecast,score,newStops,gain,coveredRoads:newCoverage.length};
+  }
+ }
+ return best||{reason:"Ingen nye sammenhengende bussruter med tilstrekkelig udekket behov."};
+}
+function planDelegatedTransit(force=false){
+ const u=state.admin.units.traffic,t=transitPlanState(),set=(status,project=null)=>{t.lastCheck=state.month;t.status=status;t.project=project;return false;};
+ if(!u.auto||!t.enabled)return set("Automatisk ruteplanlegging er slått av. Du styrer bussnettet manuelt.");
+ if(u.priority==="savings")return set("Sparemandat: direktøren avventer nye bussinvesteringer.");
+ if(t.lastBuilt===state.month)return false;
+ if(!force&&t.lastCheck===state.month)return false;
+ // Growth policy reviews monthly, balanced quarterly, with prompt evaluation for the first line.
+ if(!force&&t.lastCheck!==null&&u.priority==="balanced"&&state.routes.some(r=>r.active&&transitStats(r).valid)&&state.month%3!==0)return false;
+ const p=transitPlanCandidate();
+ if(!p.route)return set(p.reason);
+ const info={cost:p.cost,annualNet:p.forecast.net*12,stops:p.stops.length,newStops:p.newStops,buses:p.route.buses,passengers:p.forecast.riders};
+ if(p.cost>unitRemaining("traffic")+.00001)return set("Rute klar til vurdering, men etaten mangler disponible prosjektmidler.",info);
+ const b=budget(),f=fiscalStatus(b);
+ if(p.cost>f.free+.00001)return set(p.cost>f.remaining+.00001?"Rute klar til vurdering, men kommunens samlede årsramme er brukt opp.":"Rute klar til vurdering, men kommunens frie likviditet er for lav.",info);
+ // Investments need a project budget; future bus losses are posted in the ordinary operating budget.
+ if(p.forecast.net<0&&state.cash-p.cost+Math.min(0,b.net+p.forecast.net)*6<f.reserve)return set("Ruten er utsatt: prognosen viser at driftsreserven kan bli for lav de neste seks månedene.",info);
+ if(!unitSpend("traffic",p.cost))return set("Investeringen kunne ikke godkjennes innenfor rammene.",info);
+ const ids=[];
+ for(const pStop of p.stops){
+  if(pStop.existing){ids.push(pStop.existing.id);continue}
+  const district=districtName(pStop.x,pStop.y),base=district+" holdeplass";
+  let name=base,i=2;while(state.stops.some(s=>s.name===name))name=base+" "+i++;
+  const stop={id:state.nextId++,x:pStop.x,y:pStop.y,name,managedBy:"traffic"};state.stops.push(stop);ids.push(stop.id);
+ }
+ const first=p.stops[0],last=p.stops.at(-1),a=districtName(first.x,first.y),z=districtName(last.x,last.y);
+ let line=1;while(state.routes.some(r=>r.name.startsWith("Linje "+line+" –")||r.name==="Linje "+line))line++;
+ const name="Linje "+line+" – "+(a===z?a:a+" – "+z);
+ state.routes.push({...p.route,id:state.nextId++,name,stops:ids,managedBy:"traffic",createdMonth:state.month});
+ t.lastCheck=state.month;t.lastBuilt=state.month;t.project=info;t.status=name+" satt i drift med "+p.stops.length+" stopp og "+p.route.buses+" buss"+(p.route.buses===1?".":"er.");
+ adminLog("traffic",t.status+" ("+p.newStops+" nye holdeplasser, prognose "+fmt(p.forecast.riders)+" passasjerer per måned)",p.cost);
+ return true;
+}
+function transitDirectorStatus(){
+ const u=state.admin.units.traffic,t=transitPlanState(),p=t.project;
+ const status=!u.auto||!t.enabled?"Manuell styring":u.priority==="savings"?"Sparemandat – ingen nye ruter":t.status;
+ return '<section class="panel"><h3>Direktørens kollektivplan</h3><p>'+esc(status)+'</p><div class="row"><span>Automatisk opprettede ruter</span><b>'+state.routes.filter(r=>r.managedBy==="traffic").length+'</b></div><div class="row"><span>Etatsramme igjen</span><b>'+kr(unitRemaining("traffic"))+'</b></div>'+(p?'<div class="row"><span>Siste prosjektkostnad</span><b>'+kr(p.cost)+'</b></div><div class="row"><span>Anslått driftsresultat/år</span><b>'+kr(p.annualNet)+'</b></div><div class="row"><span>Forventede passasjerer/mnd.</span><b>'+fmt(p.passengers)+'</b></div>':'')+(t.lastCheck!==null?'<p class="sub">Sist vurdert: '+date({month:t.lastCheck})+'.</p>':'')+'<p class="sub">Vekst: månedlig vurdering. Balansert: hver tredje måned (første vurdering skjer straks ved vedtak eller neste måned). Nye ruter krever både etatsramme og kommunalt handlingsrom.</p></section>';
+}
+
+function renderTransit(){let rows=state.routes.map(r=>({r,...transitStats(r)}));$("#main").innerHTML='<section class="panel"><div class="row"><h2>Kollektivtransport</h2>'+button("Ny holdeplass","stop","primary")+'</div><p>'+state.stops.length+' holdeplasser · '+state.routes.length+' bussruter</p><div class="actions">'+button("Tegn bussrute","route")+button("Vis kartet","map")+button("Direktør og mandat","director")+'</div></section>'+transitDirectorStatus()+'<div class="business-stats"><div><small>Passasjerer / mnd.</small><strong>'+fmt(rows.reduce((n,a)=>n+a.riders,0))+'</strong></div><div><small>Billettinntekter</small><strong>'+kr(rows.reduce((n,a)=>n+a.revenue,0))+'</strong></div><div><small>Drift</small><strong>'+kr(rows.reduce((n,a)=>n+a.cost,0))+'</strong></div></div><div class="stack">'+rows.map(a=>'<article class="card"><div class="row"><h3>'+esc(a.r.name)+(a.r.managedBy==="traffic"?' <small>· Direktør</small>':'')+'</h3><span class="pill '+(a.valid?"good":"warn")+'">'+(a.valid?"Aktiv":"Ikke trafikkerbar")+'</span></div><p>'+a.r.stops.length+' stopp · '+a.r.buses+' busser · '+a.r.fare+' kr</p><div class="row"><span>'+fmt(a.riders)+' passasjerer / mnd.</span><b>'+kr(a.net)+'</b></div><div class="actions">'+button("Rediger","edit-"+a.r.id)+button("Vis","show-"+a.r.id)+button("Fjern","del-"+a.r.id,"danger")+'</div></article>').join("")+'</div>';
+ hook(v=>{if(v==="director"){directorDialog("traffic");return}if(v==="stop"){setTool("busstop");return}if(v==="route"){setTool("busroute");return}if(v==="map"){closePanel();return}let id=+v.split("-")[1],r=state.routes.find(x=>x.id===id);if(v.startsWith("edit"))routeForm(r,r.stops,r.path);else if(v.startsWith("show")){let p=r.path[0];if(p){pan={x:(W/2-p.x)*matrix.cell,y:(H/2-p.y)*matrix.cell};closePanel()}}else{modal("Fjern bussrute",'<p>Fjerne '+esc(r.name)+'? Bussene selges ikke automatisk.</p><div class="actions">'+button("Fjern ruten","yes","danger")+'</div>');hook(()=>{state.routes=state.routes.filter(x=>x.id!==id);save();closeModal();render()},$("#modalBody"))}},$("#main")); }
 function drawTransit(c,rect,circle,cell){
  let paths=state.routes.filter(r=>r.active&&r.path?.length>1&&transitStats(r).valid).map(r=>({path:r.path,active:true,r}));if(routeDraft.length>1){let p=routePath(routeDraft);if(p)paths.push({path:p,active:false})}
  for(const line of paths){c.strokeStyle=line.active?"#329edacc":"#fff6a6e8";c.lineWidth=line.active?.075:.15;c.beginPath();line.path.forEach((p,i)=>i?c.lineTo(p.x+.5,p.y+.5):c.moveTo(p.x+.5,p.y+.5));c.stroke();
@@ -293,7 +416,7 @@ const ADMIN_UNITS=[
  {id:"economy",name:"Økonomi og næring",desc:"Bedrifter, budsjett og økonomiske saker",budget:10},
  {id:"welfare",name:"Oppvekst og samfunn",desc:"Ungdom, folkehelse, tjenester og dialog",budget:15}
 ];
-function normalizeAdmin(s){s.admin??={year:Math.floor(s.month/12),units:Object.fromEntries(ADMIN_UNITS.map(u=>[u.id,{budget:u.budget,spent:0,auto:true,priority:"balanced",request:u.budget+3}])),history:[]};return s.admin}
+function normalizeAdmin(s){s.admin??={year:Math.floor(s.month/12),units:Object.fromEntries(ADMIN_UNITS.map(u=>[u.id,{budget:u.budget,spent:0,auto:true,priority:"balanced",request:u.budget+3}])),history:[]};transitPlanState(s);return s.admin}
 function departmentFor(e){return ({protest:"welfare",decline:"welfare",employer:"economy",festival:"culture",tourists:"culture",strike:"traffic",flood:"traffic",cut:"economy",developer:"planning",youth:"welfare",exhibition:"culture",sport:"culture",budget:"economy",parking:"traffic",tourismDeal:"culture",closure:"welfare",condition:"property",fire:"property"})[e.kind]||"economy"}
 function unitRemaining(id){let u=state.admin.units[id];return Math.max(0,u.budget-u.spent)}
 function unitSpend(id,n){if(n>unitRemaining(id)||!spend(n))return false;state.admin.units[id].spent+=n;return true}
@@ -310,6 +433,7 @@ function updateAdministration(){
  // Proactive estate upkeep under the council's delegated discretionary annual envelope.
  if(state.month%4===0&&a.units.property.auto&&a.units.property.priority!=="savings"){let b=state.assets.filter(b=>b.owner==="municipal"&&b.condition<58).sort((x,y)=>x.condition-y.condition)[0];if(b){let cost=Math.max(.4,buildCost(b.type,b.capacity,b.quality)*.045);if(unitSpend("property",cost)){b.condition=clamp(b.condition+7,0,100);adminLog("property","Forebyggende vedlikehold på "+b.name,cost)}}}
  if(state.month%6===0&&a.units.culture.auto&&a.units.culture.priority==="growth"&&unitSpend("culture",.8)){state.effects.push({name:"Reiselivskampanje",tourism:.12,until:state.month+6});adminLog("culture","Gjennomført reiselivskampanje.",.8)}
+ planDelegatedTransit();
  proactiveAgencyProjects();
 }
 function renderAdministration(){
@@ -322,10 +446,10 @@ function autoBuildingName(x,y,type,id=null){const d=TYPES[type],prefix=districtN
 function renameDistrict(id){let sector=SECTORS.find(s=>s.id===id);if(!sector)return;form("Endre bydelsnavn",field("Bydelsnavn","name",state.districts[id]||sector.name,"text")+check("Oppdater navn på kommunale bygg og private prosjekter i området","auto",true),"Lagre bydelsnavn",f=>{let name=String(f.get("name")).trim();if(!name){toast("Skriv inn et navn.");return}state.districts[id]=name;if(f.has("auto")){for(const a of state.assets.filter(a=>sectorId(a.x,a.y)===id))a.name=autoBuildingName(a.x,a.y,a.type,a.id);for(const p of state.buildingApplications.filter(p=>sectorId(p.x,p.y)===id)){let label={residential:"boligprosjekt",commercial:"næringsbygg",industry:"industribygg"}[p.type];p.name=name+" "+label+" "+p.id;let t=tile(p.x,p.y);if(t.private)t.privateName=p.name}}save();closeModal();render();toast("Bydelen og valgte bygg er omdøpt.")})}
 function directorDialog(id){
  const def=ADMIN_UNITS.find(d=>d.id===id),u=state.admin.units[id];
- modal(DIRECTORS[id],'<span class="pill">Fiktiv kommunaldirektør · '+def.name+'</span><p>'+def.desc+'</p><div class="row"><span>Budsjettønske i år</span><b>'+kr(u.request)+'</b></div><div class="row"><span>Vedtatt ramme</span><b>'+kr(u.budget)+'</b></div><div class="row"><span>Brukt hittil</span><b>'+kr(u.spent)+'</b></div><div class="row"><span>Gjenstående</span><b>'+kr(unitRemaining(id))+'</b></div><div class="row"><span>Mandat</span><b>'+({balanced:"Balansert",growth:"Vekst",savings:"Sparing"}[u.priority])+'</b></div><div class="actions">'+button("Endre budsjett og mandat","edit","primary")+'</div><h3>Virksomheter under direktøren</h3><div class="row"><span>Årsverk i virksomhetene</span><b>'+dec(state.assets.filter(a=>a.owner==="municipal"&&opDirector(a)===id).reduce((n,a)=>n+assetOps(a).staff,0))+'</b></div><div class="row"><span>Samlet årlig driftsramme</span><b>'+money(state.assets.filter(a=>a.owner==="municipal"&&opDirector(a)===id).reduce((n,a)=>n+assetOps(a).budget,0))+'</b></div>'+state.assets.filter(a=>a.owner==="municipal"&&opDirector(a)===id).map(a=>'<div class="grant-row"><div><b>'+esc(a.name)+'</b><p>'+dec(assetOps(a).staff)+' årsverk · '+money(assetOps(a).budget)+' / år</p></div>'+button("Åpne","ops-"+a.id)+'</div>').join("")+'<h3>Siste vedtak</h3>'+(state.admin.history.filter(v=>v.unit===id).slice(0,8).map(l=>'<div class="history-item"><small>'+date({month:l.month})+'</small><br>'+esc(l.text)+' · '+kr(l.cost)+'</div>').join("")||'<p class="sub">Ingen tiltak registrert ennå.</p>'));
- hook(v=>v.startsWith("ops-")?opDetail(byId(+v.slice(4))):unitMandate(id),$("#modalBody"))
+ modal(DIRECTORS[id],'<span class="pill">Fiktiv kommunaldirektør · '+def.name+'</span><p>'+def.desc+'</p><div class="row"><span>Budsjettønske i år</span><b>'+kr(u.request)+'</b></div><div class="row"><span>Vedtatt ramme</span><b>'+kr(u.budget)+'</b></div><div class="row"><span>Brukt hittil</span><b>'+kr(u.spent)+'</b></div><div class="row"><span>Gjenstående</span><b>'+kr(unitRemaining(id))+'</b></div><div class="row"><span>Mandat</span><b>'+({balanced:"Balansert",growth:"Vekst",savings:"Sparing"}[u.priority])+'</b></div><div class="actions">'+button("Endre budsjett og mandat","edit","primary")+(id==="traffic"?button("Vurder ny bussrute nå","plan-bus"):'')+'</div>'+(id==="traffic"?transitDirectorStatus():'')+'<h3>Virksomheter under direktøren</h3><div class="row"><span>Årsverk i virksomhetene</span><b>'+dec(state.assets.filter(a=>a.owner==="municipal"&&opDirector(a)===id).reduce((n,a)=>n+assetOps(a).staff,0))+'</b></div><div class="row"><span>Samlet årlig driftsramme</span><b>'+money(state.assets.filter(a=>a.owner==="municipal"&&opDirector(a)===id).reduce((n,a)=>n+assetOps(a).budget,0))+'</b></div>'+state.assets.filter(a=>a.owner==="municipal"&&opDirector(a)===id).map(a=>'<div class="grant-row"><div><b>'+esc(a.name)+'</b><p>'+dec(assetOps(a).staff)+' årsverk · '+money(assetOps(a).budget)+' / år</p></div>'+button("Åpne","ops-"+a.id)+'</div>').join("")+'<h3>Siste vedtak</h3>'+(state.admin.history.filter(v=>v.unit===id).slice(0,8).map(l=>'<div class="history-item"><small>'+date({month:l.month})+'</small><br>'+esc(l.text)+' · '+kr(l.cost)+'</div>').join("")||'<p class="sub">Ingen tiltak registrert ennå.</p>'));
+ hook(v=>{if(v==="plan-bus"){planDelegatedTransit(true);save();directorDialog(id);render();return}if(v.startsWith("ops-"))opDetail(byId(+v.slice(4)));else unitMandate(id)},$("#modalBody"))
 }
-function unitMandate(id){let d=ADMIN_UNITS.find(a=>a.id===id),u=state.admin.units[id];form("Mandat: "+d.name,field("Årlig ramme (mill. kr)","budget",u.budget,"number",0,2000,.5)+selectField("Prioritering","priority",[["balanced","Balansert: tjenester og økonomi"],["growth","Utvikling og vekst"],["savings","Sparing og streng kostnadskontroll"]],u.priority)+check("Delegert myndighet ved frist og egne tiltak","auto",u.auto)+(id==="planning"?'<p class="sub">Plan og bygg godkjenner ved frist. Sparemandat avslår ny arealbruk uten eksisterende regulering.</p>':""),"Vedta",f=>{u.budget=+f.get("budget");u.priority=String(f.get("priority"));u.auto=f.has("auto");if(id==="planning")state.autoApprove=u.auto;save();closeModal();render();toast("Rammen og mandatet er vedtatt.")})}
+function unitMandate(id){let d=ADMIN_UNITS.find(a=>a.id===id),u=state.admin.units[id];form("Mandat: "+d.name,field("Årlig ramme (mill. kr)","budget",u.budget,"number",0,2000,.5)+selectField("Prioritering","priority",[["balanced","Balansert: tjenester og økonomi"],["growth","Utvikling og vekst"],["savings","Sparing og streng kostnadskontroll"]],u.priority)+check("Delegert myndighet ved frist og egne tiltak","auto",u.auto)+(id==="planning"?'<p class="sub">Plan og bygg godkjenner ved frist. Sparemandat avslår ny arealbruk uten eksisterende regulering.</p>':"")+(id==="traffic"?check("Planlegg og bygg busstopp og bussruter automatisk","autoBus",transitPlanState().enabled)+'<p class="sub">Direktøren vurderer nye ruter ved vedtak, deretter månedlig (vekst) eller kvartalsvis (balansert). Sparemandat stopper nye bussinvesteringer. Bussdriften trekkes fra ordinært driftsbudsjett.</p>':""),"Vedta",f=>{u.budget=+f.get("budget");u.priority=String(f.get("priority"));u.auto=f.has("auto");if(id==="planning")state.autoApprove=u.auto;let built=false;if(id==="traffic"){transitPlanState().enabled=f.has("autoBus");built=planDelegatedTransit(true)}save();closeModal();render();toast(built?"Mandat vedtatt. "+transitPlanState().status:"Rammen og mandatet er vedtatt.")})}
 function proactiveAgencyProjects(){
  if(state.month%3!==0)return;
  const types={property:["park","library","kind"],culture:["club","restaurant","museum","cinema"],welfare:["club","kind","sports"],economy:["market","restaurant","energy"]};
