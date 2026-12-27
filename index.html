@@ -2,8 +2,8 @@
 <html lang="nb">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#122b31">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#142f33">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -12,14 +12,48 @@
 <title>Kommune-Norge</title>
 </head>
 <body>
-<header class="top">
-  <div class="brand"><div class="logo">KN</div><div><strong>Kommune-Norge</strong><small id="townName">Solvik kommune</small></div></div>
-  <div class="date-group"><span id="date">Januar 2027</span><button id="next" class="primary">Neste måned ›</button><button id="play" title="Spill automatisk" aria-label="Spill automatisk">▶</button></div>
-  <button id="saveMenu" class="quiet" title="Lagring">☰ <span>Lagring</span></button>
+<div id="world" aria-label="Spillekart">
+  <canvas id="map" aria-label="Kart. Dra for å flytte, knip for å zoome. Velg verktøy for å bygge."></canvas>
+  <div class="world-vignette"></div>
+</div>
+<header class="hud">
+  <div class="hud-top">
+    <div class="town"><div class="town-icon">KN</div><div><strong id="townName">Solvik kommune</strong><small id="date">Januar 2027</small></div></div>
+    <div class="time-controls"><button id="play" aria-label="Spill automatisk" title="Spill automatisk">▶</button><button id="next" aria-label="Neste måned" title="Neste måned"><span>Neste</span> ›</button><button id="saveMenu" aria-label="Lagring og innstillinger" title="Lagring og innstillinger">☰</button></div>
+  </div>
+  <div id="metrics" class="hud-metrics"></div>
 </header>
-<section class="metrics" id="metrics"></section>
-<nav class="tabs" id="tabs" aria-label="Spillmeny"></nav>
-<main id="main"></main>
+<div class="map-actions">
+ <button id="zoomIn" aria-label="Zoom inn" title="Zoom inn">+</button>
+ <button id="zoomOut" aria-label="Zoom ut" title="Zoom ut">−</button>
+ <button id="resetMap" aria-label="Vis hele kommunen" title="Vis hele kommunen">⌂</button>
+ <button id="minimapToggle" aria-label="Oversiktskart" title="Oversiktskart">▦</button>
+</div>
+<div id="minimapWrap" hidden><canvas id="minimap" aria-label="Oversiktskart. Trykk for å flytte hovedkartet."></canvas></div>
+<div id="statusHint" class="status-hint">Dra for å flytte · knip for å zoome</div>
+<section class="inspector" id="inspector" hidden>
+ <div class="inspector-top"><span>VALGT PÅ KARTET</span><button id="closeInspector" aria-label="Lukk">×</button></div>
+ <div id="tileInfo"></div>
+</section>
+<section id="toolbox" class="toolbox" hidden>
+  <div class="toolbox-head"><div><strong id="toolboxTitle"></strong><small id="toolboxSub"></small></div><button id="closeTools" aria-label="Lukk verktøy">×</button></div>
+  <div id="toolChoices"></div>
+</section>
+<div class="build-mode" id="buildMode" hidden>
+ <div><strong id="toolLabel"></strong><small id="toolHint"></small></div>
+ <button id="undoAction" aria-label="Angre plassering" title="Angre siste kartendring">↶</button><button id="exitTool" aria-label="Avslutt verktøy">Ferdig</button>
+</div>
+<nav class="toolbar" aria-label="Spillverktøy">
+ <button data-category="roads"><span class="nav-ico">╬</span><span>Veier</span></button>
+ <button data-category="build"><span class="nav-ico">▥</span><span>Bygg</span></button>
+ <button data-category="traffic"><span class="nav-ico">P</span><span>Trafikk</span></button>
+ <button data-category="municipality"><span class="nav-ico">⚑</span><span>Kommune</span><i id="eventBadge" hidden></i></button>
+</nav>
+<div id="sheetBackdrop" hidden></div>
+<section id="sheet" class="sheet" aria-label="Kommuneadministrasjon" hidden>
+ <div class="sheet-top"><button id="sheetHome" title="Tilbake">‹</button><strong id="sheetTitle">Kommune</strong><button id="sheetClose" aria-label="Lukk">×</button></div>
+ <main id="main"></main>
+</section>
 <div id="toast" role="status" aria-live="polite"></div>
 <dialog id="dialog"><div class="modal-head"><h2 id="modalTitle"></h2><button id="modalClose" aria-label="Lukk">×</button></div><div id="modalBody"></div></dialog>
 <script src="data.js" defer></script><script src="game.js" defer></script>
