@@ -1,0 +1,555 @@
+"use strict";
+const CONNECTION_NAMES={bridge:"Bro",tunnel:"Undersjøisk tunnel",ferry:"Bilferge"};
+const DIR4=[[1,0],[-1,0],[0,1],[0,-1]];
+const point=k=>({x:k%W,y:Math.floor(k/W)}), cellKey=p=>p.y*W+p.x;
+function neighbors(k){const p=point(k);return DIR4.map(([dx,dy])=>({x:p.x+dx,y:p.y+dy})).filter(p=>p.x>=0&&p.y>=0&&p.x<W&&p.y<H).map(cellKey)}
+function growthMandate(u){return ["growth","extreme","temporary"].includes(u.priority)}
+function infraState(s=state){s.connections??=[];s.infrastructure??={roadAuto:true,connectionAuto:true,lastMonth:null,roadsBuilt:0,linksBuilt:0,busBuilt:0,status:"Ingen samferdselsvurdering ennå.",history:[]};return s.infrastructure}
+function normalizeTownModel(s){
+ infraState(s);railState(s);districtEffects(s);municipalProjects(s);s.utility??={grid:Math.max(2,s.progress.base.pop/1000),waterBackup:s.assets.some(a=>a.type==="water")?0:Math.max(12,s.progress.base.pop/85),sewerBackup:s.assets.some(a=>a.type==="water")?0:Math.max(12,s.progress.base.pop/85),lastMonth:null,status:"Ingen kapasitetsvurdering ennå."};
+ s.context??={recent:{},assets:{},parking:0,routeCount:0,lastNature:null};s.partnerships??=[];for(let e of s.events||[])if(e.kind==="tourismDeal"&&e.resolved&&String(e.choice).includes("Opprett et destinasjonsselskap"))createPartnership(s,e,e.cost);return s;
+}
+function connectionAt(x,y){return (state.connections||[]).find(c=>c.id===tile(x,y)?.connection||c.a.x===x&&c.a.y===y||c.b.x===x&&c.b.y===y)}
+function landPassable(k,allowZone=false){const p=point(k),t=state.tiles[k];return isOpen(p.x,p.y)&&t.terrain!=="water"&&(t.road&&t.road!=="pedestrian"||!t.road&&!t.asset&&(!t.zone||allowZone&&t.level===0)&&!reservedAt(p.x,p.y)&&!state.buildingApplications.some(a=>a.x===p.x&&a.y===p.y&&["pending","review","approved"].includes(a.status)))}
+function waterPassable(k){let p=point(k),t=state.tiles[k];return isOpen(p.x,p.y)&&t.terrain==="water"&&!t.road&&!t.connection}
+function landRegions(){
+ let ids=new Int16Array(W*H).fill(-1),regions=[];
+ for(let k=0;k<W*H;k++){
+  let p=point(k);if(ids[k]>=0||!isOpen(p.x,p.y)||state.tiles[k].terrain==="water")continue;
+  const id=regions.length,q=[k],r={id,cells:q,homes:0,planned:0,activity:0,roads:[],coast:[],district:""};ids[k]=id;
+  for(let i=0;i<q.length;i++){
+   const x=q[i],t=state.tiles[x],pt=point(x);
+   if(t.zone==="residential"){r.homes+=t.level||0;if(!t.level)r.planned+=1}
+   if(t.zone&&t.zone!=="residential"){r.activity+=(t.level||0)*2;if(!t.level)r.planned+=.5}
+   if(t.asset){const a=byId(t.asset);r.activity+=a?Math.max(2,Math.min(30,a.capacity/25)):2}
+   if(t.road&&t.road!=="pedestrian")r.roads.push(x);
+   if(neighbors(x).some(y=>state.tiles[y].terrain==="water")&&landPassable(x))r.coast.push(x);
+   for(let y of neighbors(x))if(ids[y]<0&&state.tiles[y].terrain!=="water"){let pos=point(y);if(isOpen(pos.x,pos.y)){ids[y]=id;q.push(y)}}
+  }
+  let d=q.find(k=>state.tiles[k].asset)||r.roads[0]||q[Math.floor(q.length/2)];let pt=point(d);r.district=districtName(pt.x,pt.y);regions.push(r);
+ }
+ const total=Math.max(1,regions.reduce((n,r)=>n+r.homes,0));
+ for(const r of regions){r.population=Math.round(state.pop*r.homes/total);r.need=r.population+r.activity*28+r.planned*45}
+ const main=regions.sort((a,b)=>(b.homes*5+b.roads.length+b.activity)-(a.homes*5+a.roads.length+a.activity))[0];
+ return {ids,regions,main};
+}
+function mainNetwork(main){
+ if(!main||!main.roads.length)return new Set();
+ const start=main.roads.reduce((best,k)=>neighbors(k).filter(j=>state.tiles[j].road).length>neighbors(best).filter(j=>state.tiles[j].road).length?k:best,main.roads[0]);
+ const q=[start],seen=new Set(q);for(let i=0;i<q.length;i++)for(const k of neighbors(q[i]))if(!seen.has(k)){const p=point(k);if(roadUsable(p.x,p.y)){seen.add(k);q.push(k)}}return seen;
+}
+function accessTree(sources,regionIds,id,limit=15,allowed=null){
+ const q=[],prev=new Map(),distance=new Map();
+ for(const k of sources)if(regionIds[k]===id&&landPassable(k)){q.push(k);prev.set(k,-1);distance.set(k,0)}
+ for(let i=0;i<q.length;i++){const k=q[i],d=distance.get(k);if(d>=limit)continue;for(let n of neighbors(k))if(regionIds[n]===id&&!prev.has(n)&&landPassable(n)&&(!allowed||allowed(n))){prev.set(n,k);distance.set(n,d+1);q.push(n)}}
+ return {distance,path(k){if(!prev.has(k))return null;const a=[];for(let n=k;n!==-1;n=prev.get(n))a.push(n);return a}};
+}
+function waterBetween(a,b,max=32){
+ const q=[],prev=new Map(),dist=new Map();
+ for(let k of neighbors(a))if(waterPassable(k)){q.push(k);prev.set(k,-1);dist.set(k,1)}
+ for(let i=0;i<q.length;i++){let k=q[i];if(neighbors(k).includes(b)){let p=[];for(let n=k;n!==-1;n=prev.get(n))p.push(n);return p.reverse()}if(dist.get(k)>=max)continue;for(let n of neighbors(k))if(waterPassable(n)&&!prev.has(n)){prev.set(n,k);dist.set(n,dist.get(k)+1);q.push(n)}}
+ return null;
+}
+function connectionQuote(type,water,roads=[]){
+ const n=water.length,base=type==="bridge"?12+n*7:type==="tunnel"?35+n*10:6+n*.45;
+ return Math.round((base+roads.filter(k=>!state.tiles[k].road).length*.85)*100)/100;
+}
+function connectionStats(c){
+ if(!c.active)return {passengers:0,revenue:0,cost:0,net:0};
+ const endpoint=c.b,local=localCatchment(endpoint.x,endpoint.y,7),activity=state.assets.filter(a=>Math.abs(a.x-endpoint.x)+Math.abs(a.y-endpoint.y)<=7).reduce((n,a)=>n+Math.min(a.capacity,350),0);
+ const demand=Math.max(0,local.population*.62+activity*.35),fare=c.fare||0;
+ const passengers=Math.round(Math.min(c.type==="ferry"?(c.frequency||2)*30*30*14:200000,demand*Math.exp(-fare/145)));
+ const revenue=passengers*fare/1e6,cost=c.type==="ferry"?.10+(c.frequency||2)*.045+c.water.length*.006:.035+c.water.length*(c.type==="tunnel"?.017:.009);
+ return {passengers,revenue,cost,net:revenue-cost};
+}
+function connectionForecast(type,plan){
+ return connectionStats({type,a:point(plan.a),b:point(plan.b),water:plan.water.map(point),active:true,frequency:2,fare:type==="ferry"?35:0});
+}
+function affordableTransport(cost){const f=fiscalStatus();return Math.min(unitRemaining("traffic"),f.free)>=cost-.00001}
+function waterLength(plan){return plan.water.length}
+function buildConnection(type,plan,automatic=false,name=null){
+ const roads=[...new Set([plan.a,plan.b,...(plan.roads||[])])];
+ if(!plan.water.length||!roads.every(k=>landPassable(k))||!plan.water.every(waterPassable))return false;
+ if(!neighbors(plan.a).includes(plan.water[0])||!neighbors(plan.b).includes(plan.water.at(-1))||!plan.water.every((k,i)=>i===0||neighbors(plan.water[i-1]).includes(k)))return false;
+ const cost=connectionQuote(type,plan.water,roads);
+ if(automatic?!unitSpend("traffic",cost):!spend(cost))return false;
+ const forest=roads.filter(k=>state.tiles[k].terrain==="forest"&&!state.tiles[k].road).length;
+ const id=state.nextId++,a=point(plan.a),b=point(plan.b),c={id,type,name:name||CONNECTION_NAMES[type]+" · "+districtName(a.x,a.y)+" – "+districtName(b.x,b.y),a,b,water:plan.water.map(point),cost,active:false,building:true,due:state.month+(type==="ferry"?2:type==="bridge"?Math.max(5,waterLength(plan)*2):Math.max(9,waterLength(plan)*3)),fare:type==="ferry"?35:0,frequency:2,managed:automatic,month:state.month};
+ for(let k of roads)if(!state.tiles[k].road){let t=state.tiles[k];t.road="municipal";t.terrain="grass";t.zone=null;t.level=0;t.private=false;t.roadBuilt=state.month}
+ for(let k of plan.water){let t=state.tiles[k];t.road=type;t.connection=id}
+ state.connections.push(c);recordInfrastructure("connection",c.name,cost,roads.filter(k=>state.tiles[k].roadBuilt===state.month).length,forest,b);
+ if(automatic)adminLog("traffic",c.name+" under bygging, åpner "+date({month:c.due}),cost);else log(c.name+" under bygging.");
+ return c;
+}
+function findIslandPlan(){
+ const model=landRegions(),net=mainNetwork(model.main),free=Math.min(unitRemaining("traffic"),fiscalStatus().free);
+ if(!net.size)return {reason:"Ingen sammenhengende hovedvei å koble øyene til."};
+ let starts=[];
+ for(let r of model.regions){
+  let roots=r.roads.filter(k=>net.has(k));if(!roots.length)continue;
+  let tree=accessTree(roots,model.ids,r.id,14);
+  for(let k of r.coast)if(tree.distance.has(k))starts.push({k,path:tree.path(k),d:tree.distance.get(k)});
+ }
+ if(!starts.length)return {reason:"Fant ingen ledige landingssteder nær hovedveinettet."};
+ const targets=model.regions.filter(r=>r.id!==model.main.id&&!r.roads.some(k=>net.has(k))&&r.need>=120&&r.coast.length&&!state.connections.some(c=>c.building&&(model.ids[cellKey(c.a)]===r.id||model.ids[cellKey(c.b)]===r.id))).sort((a,b)=>b.need-a.need);
+ if(!targets.length)return {reason:"Ingen øyer med tilstrekkelig udekket bolig- eller aktivitetsbehov."};
+ let best=null;
+ for(const target of targets){
+  // Connect the landing to local roads or a vacant site beside actual/planned development.
+  let roots=target.roads.filter(landPassable);
+  if(!roots.length)roots=target.cells.filter(k=>landPassable(k)&&neighbors(k).some(j=>{let t=state.tiles[j];return t.asset||t.zone}));
+  if(!roots.length)continue;
+  let access=accessTree(roots,model.ids,target.id,16);
+  const ends=target.coast.filter(k=>access.distance.has(k)).sort((a,b)=>access.distance.get(a)-access.distance.get(b));
+  if(!ends.length)continue;
+  // Evaluate nearest pairs, not arbitrary remote shore cells.
+  const pairs=[];
+  for(const a of starts)for(const b of ends){let x=point(a.k),y=point(b),d=Math.abs(x.x-y.x)+Math.abs(x.y-y.y);if(d<=29)pairs.push({a,b,estimate:d+a.d*.3+access.distance.get(b)*.3})}
+  pairs.sort((a,b)=>a.estimate-b.estimate);
+  for(const pair of pairs.slice(0,36)){
+   const water=waterBetween(pair.a.k,pair.b,28);if(!water)continue;
+   const roads=[...new Set([...pair.a.path,...access.path(pair.b)])];let plan={a:pair.a.k,b:pair.b,water,roads};
+   const options=["ferry","bridge","tunnel"].map(type=>({type,cost:connectionQuote(type,water,roads)}));
+   // High-traffic islands favor permanent links; long fjords and low-demand islands favor ferries.
+   const pref=target.need>=4500&&water.length<=13?"bridge":target.need>=6000&&water.length>13?"tunnel":"ferry";
+   for(let op of options){
+    if(op.type==="bridge"&&water.length>18)continue;
+    if(op.type==="tunnel"&&target.need<4500)continue;
+    if(op.cost>free+.00001)continue;
+    const score=target.need/(1+op.cost*.026)*(op.type===pref?2.9:1)*(op.type==="ferry"&&target.need>4500?.65:1);
+    if(!best||score>best.score)best={...plan,...op,score,need:target.need,pop:target.population,region:target.district};
+   }
+  }
+ }
+ return best||{reason:"Øybehov oppdaget, men ingen forbindelse passer terrenget og de disponible rammene."};
+}
+function roadCandidate(growth,extreme=false){
+ const existing=new Set(),adjacent=new Set();
+ for(let k=0;k<W*H;k++){let p=point(k);if(state.tiles[k].terrain!=="water"&&roadUsable(p.x,p.y)){existing.add(k);for(let n of neighbors(k))adjacent.add(n)}}
+ if(!existing.size)return null;
+ const vacant=k=>{let t=state.tiles[k],p=point(k);return t.terrain!=="water"&&!t.road&&!t.asset&&!t.zone&&isOpen(p.x,p.y)&&!reservedAt(p.x,p.y)&&!state.buildingApplications.some(a=>a.x===p.x&&a.y===p.y&&["pending","review","approved"].includes(a.status))};
+ const openFront=[...adjacent].filter(vacant).length;
+ const targetFront=extreme?Math.min(320,Math.max(85,state.pop/350)):growth?Math.min(95,Math.max(18,state.pop/1150)):Math.min(48,Math.max(10,state.pop/2300));
+ let best=null;
+ for(const root of existing){
+  let o=point(root);
+  for(const [dx,dy] of DIR4){
+   let path=[];
+   for(let i=1;i<=7;i++){
+    let x=o.x+dx*i,y=o.y+dy*i;if(x<0||y<0||x>=W||y>=H)break;let k=y*W+x;
+    if(!vacant(k))break;path.push(k);
+    if(path.length<2)continue;
+    const pset=new Set(path),front=new Set(),served=new Set();let joins=0;
+    for(let c of path)for(let n of neighbors(c)){if(existing.has(n)&&n!==root)joins++;if(pset.has(n)||adjacent.has(n))continue;
+     let t=state.tiles[n];if(vacant(n))front.add(n);else if(t.zone||t.asset)served.add(n)}
+    const need=[...served].reduce((sum,j)=>sum+(state.tiles[j].asset?7:3+state.tiles[j].level*2),0);
+    const newFront=front.size,score=(need*3+Math.min(newFront,Math.max(0,targetFront-openFront))*1.7+Math.min(joins,2)*2)/Math.sqrt(path.length);
+    if((need>0||openFront<targetFront&&newFront>=3)&&(score>3)&&(!best||score>best.score))best={path:[...path],score,newFront,need,cost:path.length*.85};
+   }
+  }
+ }
+ return best;
+}
+function recordInfrastructure(kind,name,cost,tiles,forest=0,p=null){
+ const s=infraState();s.history.unshift({month:state.month,kind,name,cost,tiles});s.history=s.history.slice(0,100);state.context.recent.transport=state.month;
+ if(forest>=2&&p&&(state.context.lastNature===null||state.month-state.context.lastNature>=4)&&!state.events.some(e=>e.kind==="natureRoad"&&!e.resolved)){
+  state.context.lastNature=state.month;
+  state.events.unshift({id:state.nextId++,kind:"natureRoad",title:"Naboer protesterer mot veiutbygging i "+districtName(p.x,p.y),text:"Det nye tiltaket «"+name+"» har berørt "+forest+" skogsruter. Turlag og innbyggere ber kommunen beskytte gjenværende natur og sikre turforbindelser.",month:state.month,resolved:false,options:[{label:"Bevilg midler til turforbindelser og naturtiltak",cost:2.5,trust:3,impact:.03},{label:"Dialog og plan for mindre naturinngrep",cost:.6,trust:1,impact:0},{label:"Behold utbyggingen uten avbøtende tiltak",cost:0,trust:-4,impact:-.04}]});
+ }
+}
+function runTransport(force=false){
+ const u=state.admin.units.traffic,t=infraState(),grow=growthMandate(u),ext=["extreme","temporary"].includes(u.priority);
+ if(t.lastMonth!==state.month){t.lastMonth=state.month;t.roadsBuilt=0;t.linksBuilt=0;t.busBuilt=0;t.assessed=false}
+ if(!u.auto){t.status="Ingen delegasjon. Gi direktøren myndighet.";return false}
+ if(u.priority==="savings"){t.status="Sparemandat: ingen nye investeringer.";return false}
+ if(t.assessed&&!force)return false;t.assessed=true;
+ let notes=[],built=false;
+ let available=Math.min(unitRemaining("traffic"),fiscalStatus().free);
+ if(available<.85){t.status=unitRemaining("traffic")<.85?"Etatsrammen er brukt opp.":"Etaten har ramme, men kommunens samlede disponible midler er for lave.";return false}
+ if(t.connectionAuto&&t.linksBuilt<(ext?2:1)){
+  const p=findIslandPlan();
+  if(p.type){const c=buildConnection(p.type,p,true);if(c){t.linksBuilt++;built=true;notes.push(CONNECTION_NAMES[p.type]+" til "+p.region+" ("+fmt(p.pop)+" beregnede beboere)")}}
+  else notes.push(p.reason);
+ }
+ if(t.roadAuto){
+  let max=ext?10:grow?5:2,roadTiles=0,attempts=0;
+  while(t.roadsBuilt<max&&attempts++<max){
+   const p=roadCandidate(grow,ext);if(!p||!affordableTransport(p.cost))break;
+   let forest=p.path.filter(k=>state.tiles[k].terrain==="forest").length,first=point(p.path[0]);
+   if(!unitSpend("traffic",p.cost))break;
+   for(let k of p.path){let a=state.tiles[k];a.road="municipal";a.terrain="grass";a.roadBuilt=state.month}
+   t.roadsBuilt++;roadTiles+=p.path.length;built=true;const name="Ny lokalvei i "+districtName(first.x,first.y);
+   recordInfrastructure("road",name,p.cost,p.path.length,forest,first);adminLog("traffic",name+" ("+p.path.length+" veiruter, "+p.newFront+" nye tomter langs vei)",p.cost);
+  }
+  if(roadTiles)notes.unshift(roadTiles+" nye veiruter");
+ }
+ if(transitPlanState().enabled){
+  let max=ext?5:grow?3:2,lines=0;
+  while(t.busBuilt<max){if(!planDelegatedTransit(true))break;t.busBuilt++;lines++;built=true}
+  if(lines)notes.unshift(lines+" nye bussruter");else notes.push(transitPlanState().status);
+ }
+ t.status=(built?"Tiltak gjennomført: ":"Vurdering: ")+(notes.filter(Boolean).join(" · ")||"Ingen nye tiltak med dokumentert behov.");
+ return built;
+}
+function transportStatus(){
+ const f=fiscalStatus(),t=infraState(),u=state.admin.units.traffic;
+ return '<section class="panel"><h3>Samferdselens handlingsrom</h3><div class="row"><span>Etatsramme gjenstår</span><b>'+kr(unitRemaining("traffic"))+'</b></div><div class="row"><span>Kommunens frie handlingsrom</span><b>'+kr(f.free)+'</b></div><div class="row"><span>Kan faktisk investere nå</span><b>'+kr(Math.min(unitRemaining("traffic"),f.free))+'</b></div><p>'+esc(!u.auto?"Delegasjon er avslått.":t.status)+'</p><p class="sub">Nye veier: '+t.roadsBuilt+' prosjekter denne måneden · nye bussruter: '+t.busBuilt+' · øyforbindelser: '+t.linksBuilt+'.</p></section>';
+}
+let connectionDraft=null;
+function connectionPick(x,y){
+ const k=y*W+x;
+ if(!landPassable(k)||!neighbors(k).some(waterPassable)){toast("Velg en ledig kysttomt eller vei ved åpent vann.");return}
+ if(connectionDraft===null){connectionDraft=k;selected={x,y};toast("Velg kysten på den andre siden.");render();return}
+ let a=connectionDraft;connectionDraft=null;if(a===k){toast("Velg to forskjellige kystpunkter.");return}
+ const path=waterBetween(a,k);if(!path){toast("Ingen sammenhengende åpen sjø mellom punktene.");return}
+ let plan={a,b:k,water:path,roads:[a,k]},name=CONNECTION_NAMES[tool]+" · "+districtName(point(a).x,point(a).y)+" – "+districtName(x,y),type=tool;
+ form("Bygg "+CONNECTION_NAMES[type].toLowerCase(),field("Navn","name",name,"text")+'<div class="notice">'+path.length+' sjøruter · '+kr(connectionQuote(type,path,[a,k]))+'. Endepunktene blir veier. Bygg lokalveier videre selv eller deleger.</div>',"Bygg forbindelse",f=>{rememberMap();if(!buildConnection(type,plan,false,String(f.get("name")))){undoSnapshot=null;toast("Forbindelsen kunne ikke bygges. Sjekk budsjett og kart.");return}save();closeModal();setTool("inspect");toast("Forbindelsen er under bygging.")});
+}
+function connectionDialog(c){
+ const s=connectionStats(c);
+ modal(c.name,'<div class="row"><span class="pill">'+CONNECTION_NAMES[c.type]+'</span><span>'+(c.building?"Åpner "+date({month:c.due}):"I drift")+' · '+c.water.length+' sjøruter</span></div><div class="row"><span>Investering</span><b>'+kr(c.cost)+'</b></div><div class="row"><span>Beregnede passeringer/mnd.</span><b>'+fmt(s.passengers)+'</b></div><div class="row"><span>Inntekt/mnd.</span><b>'+money(s.revenue)+'</b></div><div class="row"><span>Drift/mnd.</span><b>'+money(s.cost)+'</b></div><div class="row"><span>Takst</span><b>'+c.fare+' kr</b></div><div class="actions">'+button("Endre takst og navn","edit","primary")+button("Vis kart","locate")+button("Fjern","remove","danger")+'</div>');
+ hook(v=>{if(v==="edit")form("Drift: "+c.name,field("Navn","name",c.name,"text")+field(c.type==="ferry"?"Fergetakst (kr)":"Passeringstakst (kr)","fare",c.fare,"number",0,300)+(c.type==="ferry"?field("Avganger per time","frequency",c.frequency,"number",1,8):""),"Lagre",f=>{c.name=String(f.get("name"));c.fare=+f.get("fare");if(c.type==="ferry")c.frequency=+f.get("frequency");save();closeModal();render()});else if(v==="locate"){selected=c.a;tab="map";tool="inspect";pan={x:(W/2-c.a.x-.5)*matrix.cell,y:(H/2-c.a.y-.5)*matrix.cell};closeModal();render()}else if(confirm("Fjerne forbindelsen? Bussruter over den blir ubrukelige.")){for(let p of c.water){let t=tile(p.x,p.y);if(t.connection===c.id){delete t.connection;t.road=null}}state.connections=state.connections.filter(a=>a.id!==c.id);save();closeModal();render()}},$("#modalBody"));
+}
+function connectionList(){return '<section class="panel"><div class="row"><h3>Øyforbindelser</h3>'+button("Bygg ny","crossing","primary")+'</div>'+(state.connections.map(c=>'<div class="grant-row"><div><b>'+esc(c.name)+'</b><p>'+CONNECTION_NAMES[c.type]+' · '+(c.building?"Åpner "+date({month:c.due}):fmt(connectionStats(c).passengers)+" passeringer/mnd.")+'</p></div>'+button("Drift","cross-"+c.id)+'</div>').join("")||'<p class="sub">Ingen broer, tunneler eller ferger ennå.</p>')+'</section>'}
+function drawConnections(c,rect,circle,cell){
+ for(let link of state.connections){
+  let path=[link.a,...link.water,link.b];c.save();c.beginPath();path.forEach((p,i)=>i?c.lineTo(p.x+.5,p.y+.5):c.moveTo(p.x+.5,p.y+.5));
+  c.strokeStyle=link.type==="bridge"?"#e3dfc9":link.type==="tunnel"?"#334f63":"#edf3fa";c.lineWidth=link.type==="bridge"?.13:.12;
+  if(link.building){c.strokeStyle="#e6b04b";c.setLineDash([.22,.15])}else if(link.type==="ferry")c.setLineDash([.36,.24]);if(!link.building&&link.type==="tunnel")c.setLineDash([.15,.10]);c.stroke();c.setLineDash([]);
+  for(let p of [link.a,link.b]){circle(p.x+.5,p.y+.5,.24,link.type==="ferry"?"#175d83":"#4a5e64");if(cell>=15){c.fillStyle="white";c.font="bold .22px sans-serif";c.textAlign="center";c.textBaseline="middle";c.fillText(link.type==="ferry"?"F":link.type==="tunnel"?"T":"B",p.x+.5,p.y+.5)}}
+  c.restore();
+ }
+}
+// A household's location and service catchment are inferred from built residential zones.
+function localCatchment(x,y,r=7){
+ let total=0,near=0,weighted=0,roads=0;
+ for(let k=0;k<state.tiles.length;k++){let t=state.tiles[k];if(t.zone==="residential"&&t.level>0){total+=t.level;let px=k%W,py=Math.floor(k/W),d=Math.abs(px-x)+Math.abs(py-y);if(d<=r){near+=t.level;weighted+=t.level*(1-d/(r+2))}}}
+ for(let yy=Math.max(0,y-2);yy<=Math.min(H-1,y+2);yy++)for(let xx=Math.max(0,x-2);xx<=Math.min(W-1,x+2);xx++)if(roadUsable(xx,yy))roads++;
+ return {population:Math.round(state.pop*near/Math.max(1,total)),share:weighted/Math.max(1,total),access:roads>0?1:.38};
+}
+function businessLocation(a){
+ const c=localCatchment(a.x,a.y,8);let competition=state.assets.filter(b=>b.id!==a.id&&b.type===a.type&&b.business?.open!==false&&Math.abs(b.x-a.x)+Math.abs(b.y-a.y)<=12).length;
+ const linked=railState().lines.some(l=>l.status==="open"&&l.active&&l.stations.some(s=>Math.abs(s.x-a.x)+Math.abs(s.y-a.y)<=3))||state.stops.some(s=>Math.abs(s.x-a.x)+Math.abs(s.y-a.y)<=3&&state.routes.some(r=>r.active&&r.stops.includes(s.id)));
+ let factor=clamp(.10+c.share*4.5,.12,1.7)*c.access*(linked?1.15:1)/Math.sqrt(1+competition*.6);
+ return {...c,competition,linked,factor,tourFactor:c.access*(linked?1.12:1)/Math.sqrt(1+competition*.7)};
+}
+const SERVICE_TYPES={school:[.075,1,"Elever"],secondary:[.035,1,"Elever"],upper:[.038,1,"Elever"],kind:[.046,1,"Barn"],care:[.0085,1,"Beboere"],club:[.042,10,"Besøk/mnd."],sports:[.085,12,"Besøk/mnd."],culture:[.036,8,"Besøk/mnd."],library:[.14,14,"Besøk/mnd."],park:[.11,20,"Besøk/mnd."],townhall:[.018,15,"Henvendelser/mnd."]};
+function serviceUse(a){
+ if(BUSINESS[a.type]){let p=venueForecast(a);return {label:"Besøk/salg per måned",used:p.visits,cap:p.capacity,unmet:0,local:businessLocation(a).population,kind:"flow"}}
+ if(a.type==="parking"){return {label:"Gjennomsnittlig opptatte plasser",used:Math.round(a.capacity*a.occupancy/100),cap:a.capacity,unmet:0,kind:"capacity"}}
+ if(["water","sewer","energy"].includes(a.type)){let s=utilityStatus(),key=a.type==="energy"?"energy":a.type;let q=s[key],own=a.capacity*opQuality(a)/100;return {label:"Beregnet belastning",used:Math.min(own,q.need*own/Math.max(1,q.supply)),cap:own,unmet:Math.max(0,q.need-q.supply),kind:"utility"}}
+ if(a.type==="terminal"){let routes=state.routes.filter(r=>r.active&&r.path.some(p=>Math.abs(p.x-a.x)+Math.abs(p.y-a.y)<=2));let used=routes.reduce((n,r)=>n+r.frequency*14,0);return {label:"Avganger per dag i nærområdet",used:Math.min(a.capacity,used),cap:a.capacity,unmet:Math.max(0,used-a.capacity),kind:"capacity"}}
+ if(a.type==="fire"){return {label:"Ansatte (årsverk)",used:assetOps(a).staff,cap:Math.max(a.capacity,assetOps(a).staff),unmet:0,kind:"capacity"}}
+ const p=SERVICE_TYPES[a.type];if(!p)return null;
+ const group=state.assets.filter(b=>b.type===a.type),totalDemand=Math.round(state.pop*p[0]),cap=group.map(b=>Math.max(0,Math.floor(b.capacity*p[1]*clamp(opQuality(b)/85,.20,1)))),weights=group.map(b=>Math.max(.01,localCatchment(b.x,b.y,8).share+.035)*(opQuality(b)/100));
+ let assigned=cap.map(()=>0),remaining=totalDemand;
+ for(let pass=0;pass<group.length+2&&remaining>0;pass++){
+  let active=group.map((b,i)=>i).filter(i=>assigned[i]<cap[i]);if(!active.length)break;let sum=active.reduce((n,i)=>n+weights[i],0),round=remaining;
+  for(let i of active){let n=Math.min(cap[i]-assigned[i],remaining,Math.max(1,Math.floor(round*weights[i]/sum)));assigned[i]+=n;remaining-=n;if(!remaining)break}
+ }
+ let i=group.findIndex(b=>b.id===a.id);
+ return {label:p[2],used:assigned[i]||0,cap:a.capacity*p[1],effective:cap[i],unmet:remaining,kind:p[1]===1?"capacity":"flow",local:localCatchment(a.x,a.y,8).population};
+}
+function utilizationHtml(a){
+ let u=serviceUse(a);if(!u)return "";let f=n=>u.kind==="utility"?dec(n):fmt(n),pct=u.cap>0?Math.min(100,Math.round(u.used/u.cap*100)):0;
+ return '<div class="line"></div><h3>Bruk og kapasitet</h3><div class="row"><span>'+u.label+'</span><b>'+f(u.used)+' / '+f(u.cap)+'</b></div><div class="bar"><i style="width:'+pct+'%;background:'+(pct>=95?"#d09a50":"#087c66")+'"></i></div><div class="row"><span>Kapasitetsutnyttelse</span><b>'+pct+' %</b></div>'+(u.effective!==undefined&&u.effective<u.cap?'<div class="row"><span>Tilgjengelig med dagens drift</span><b>'+f(u.effective)+'</b></div>':'')+(u.local!==undefined?'<div class="row"><span>Beregnet nærområde</span><b>'+fmt(u.local)+' innbyggere</b></div>':'')+(u.unmet>0?'<p class="notice">Beregnet udekket behov i kommunen: '+f(u.unmet)+' '+(u.kind==="utility"?"kapasitetsenheter":a.type==="school"||a.type==="upper"||a.type==="secondary"?"elever":u.kind==="flow"?"besøk/mnd.":"plasser")+'.</p>':'')+'<p class="sub">Simulert bruk ut fra befolkning, beliggenhet, kapasitet og tjenestekvalitet.</p>';
+}
+function utilityStatus(){
+ let u=state.utility||{grid:Math.max(2,state.progress.base.pop/1000),waterBackup:0,sewerBackup:0};
+ let commercial=0,industry=0;for(let t of state.tiles){if(t.zone==="commercial")commercial+=t.level||0;if(t.zone==="industry")industry+=t.level||0}
+ const waterNeed=state.pop/100+commercial*.10+industry*.30,sewerNeed=waterNeed*.90,energyNeed=state.pop/1400+commercial*.018+industry*.070;
+ const effective=type=>state.assets.filter(a=>a.type===type&&a.owner==="municipal").reduce((n,a)=>n+a.capacity*opQuality(a)/100,0);
+ const boosts=(state.effects||[]).filter(e=>e.until>state.month);
+ const mk=(need,supply,typ)=>{supply+=boosts.reduce((n,e)=>n+(e.utilityType===typ?(e.utilityAmount||0):0),0);return {need,supply,ratio:supply/Math.max(.01,need),missing:Math.max(0,need-supply)}};
+ let localWater=effective("water"),localSewer=effective("sewer"),localEnergy=effective("energy");
+ const energy=mk(energyNeed,u.grid+localEnergy,"energy"),water=mk(waterNeed,u.waterBackup+localWater,"water"),sewer=mk(sewerNeed,u.sewerBackup+localWater*.90+localSewer,"sewer");
+ return {energy,water,sewer,pressure:Math.max(0,1-Math.min(energy.ratio,water.ratio,sewer.ratio)),imports:Math.max(0,Math.min(u.grid,energyNeed-localEnergy))};
+}
+function utilityPanel(){
+ let q=utilityStatus(),u=state.utility;
+ return '<section class="panel"><h3>Forsyningskapasitet</h3>'+[["energy","Strøm","MW"],["water","Vann","enheter"],["sewer","Avløp","enheter"]].map(([k,n,unit])=>'<div class="row"><span>'+n+'</span><b class="'+(q[k].ratio<1?"bad":"good")+'">'+dec(q[k].need)+' / '+dec(q[k].supply)+' '+unit+'</b></div><div class="bar"><i style="width:'+clamp(q[k].need/Math.max(.01,q[k].supply)*100,0,100)+'%;background:'+(q[k].ratio<1?"#b74d41":"#087c66")+'"></i></div>'+(q[k].missing>0?'<p class="sub">Mangler '+dec(q[k].missing)+' '+unit+'</p>':"")).join("")+'<p>'+esc(u.status)+'</p><p class="sub">Vannverk har integrert avløpskapasitet. Lokal strømproduksjon kommer i tillegg til fast nettilkobling. Kapasitetsmangel bremser ny utbygging.</p></section>';
+}
+function utilityDirector(force=false){
+ const s=state.utility,u=state.admin.units.utilities;if(!u)return false;
+ if(s.lastMonth!==state.month){s.lastMonth=state.month;s.built=0;s.checked=false}
+ if(!u.auto||u.priority==="savings"){s.status="Manuell styring eller sparemandat. Ingen nye forsyningsanlegg.";return false}
+ if(s.checked&&!force)return false;s.checked=true;
+ let max=["extreme","temporary"].includes(u.priority)?3:growthMandate(u)?2:1,done=[];
+ while(s.built<max){
+  let q=utilityStatus();for(let p of municipalProjects().filter(p=>p.status==="building"&&["water","sewer","energy"].includes(p.asset.type))){let r=q[p.asset.type];r.supply+=p.asset.capacity*.85;r.ratio=r.supply/Math.max(.01,r.need);if(p.asset.type==="water"){q.sewer.supply+=p.asset.capacity*.765;q.sewer.ratio=q.sewer.supply/Math.max(.01,q.sewer.need)}}let worst=["water","sewer","energy"].sort((a,b)=>q[a].ratio-q[b].ratio)[0],target=growthMandate(u)?1.18:1.04;
+  if(q[worst].ratio>=target){s.status=utilityStatus().pressure>.001?"Planlagt forsyningskapasitet er tilstrekkelig når anleggene åpner.":"Tilstrekkelig kapasitet til dagens behov.";break}
+  let type=worst,desired=Math.ceil((q[worst].need*target-q[worst].supply)/.85),base=type==="energy"?10:100,cap=Math.max(base,Math.min(type==="energy"?75:700,Math.ceil(desired/base)*base));
+  let free=Math.min(unitRemaining("utilities"),fiscalStatus().free);
+  while(cap>=base&&buildCost(type,cap)>free)cap-=base;
+  if(cap<base){s.status="Behov for "+TYPES[type].name+", men etatsramme eller kommunal fri ramme er for lav.";break}
+  let candidates=[];for(let k=0;k<state.tiles.length;k++){let t=state.tiles[k],p=point(k);if(!t.road&&!t.asset&&!t.zone&&t.terrain!=="water"&&landPassable(k)&&neighbors(k).some(j=>state.tiles[j].road&&state.tiles[j].terrain!=="water"))candidates.push(k)}
+  if(!candidates.length){s.status="Mangler ledig byggetomt ved trafikkerbar vei.";break}
+  const select=candidates[Math.floor(rng()*candidates.length)],p=point(select),cost=buildCost(type,cap);if(!unitSpend("utilities",cost))break;
+  let a={id:state.nextId++,x:p.x,y:p.y,type,name:autoBuildingName(p.x,p.y,type),autoName:true,capacity:cap,owner:"municipal",condition:100,age:0,maintenance:1,quality:"normal",rate:28,occupancy:65};queuePublicAsset(a,cost,"utilities");s.built++;done.push(a.name);adminLog("utilities",a.name+" under bygging · "+cap+" "+TYPES[type].unit,cost);
+ }
+ if(done.length){let q=utilityStatus();s.status=done.join(", ")+" under bygging. "+(q.pressure>.001?"Gjenstående kapasitetsmangel: "+fmt(q.pressure*100)+" %.":"Forsyningen dekker dagens behov.")}return done.length>0;
+}
+function trackContext(){
+ let c=state.context,next={};
+ for(let a of state.assets){let old=c.assets[a.id],v={type:a.type,capacity:a.capacity,condition:a.condition};next[a.id]=v;
+  if(c.initialized&&(!old||v.capacity>old.capacity||v.condition-old.condition>=8)){let group=["school","secondary","upper"].includes(a.type)?"school":a.type==="club"?"youth":a.type==="parking"?"parking":["water","sewer","energy"].includes(a.type)?"utilities":BUSINESS[a.type]?"tourism":"other";c.recent[group]=state.month}
+ }
+ if(c.initialized&&state.routes.length>c.routeCount)c.recent.transport=state.month;
+ if(c.initialized&&state.parking.length>c.parking)c.recent.parking=state.month;
+ c.assets=next;c.routeCount=state.routes.length;c.parking=state.parking.length;c.initialized=true;
+}
+function recentContext(key,months=6){let v=state.context?.recent[key];return Number.isFinite(v)&&state.month-v<months}
+function scenarioEligible(k){
+ let assets=state.assets;
+ if(k==="strike")return state.routes.some(r=>r.active&&transitStats(r).valid)&&!recentContext("transport",3);
+ if(k==="protest")return state.tiles.some(t=>t.road==="pedestrian")&&state.satisfaction<68;
+ if(k==="parking")return (state.parking.some(p=>p.rate>=20)||assets.some(a=>a.type==="parking"&&a.rate>=20))&&!recentContext("parking");
+ if(k==="closure")return !recentContext("school")&&assets.some(a=>["school","secondary","upper"].includes(a.type)&&a.condition<65);
+ if(k==="youth")return !recentContext("youth")&&(assets.filter(a=>a.type==="club").reduce((n,a)=>n+a.capacity*10,0)<state.pop*.042||assets.some(a=>a.type==="club"&&opQuality(a)<55));
+ if(k==="tourists")return !recentContext("tourism")&&!state.effects.some(e=>e.tourism>0&&e.until>state.month)&&tourismForecast().season<1;
+ if(k==="employer")return !recentContext("transport")&&state.tiles.some(t=>t.zone==="commercial"||t.zone==="industry")&&cityQuality().mobility<76;
+ if(k==="decline")return state.migration.last<0||cityQuality().score<52;
+ if(k==="exhibition")return assets.some(a=>a.type==="museum");
+ if(k==="tourismDeal")return assets.some(a=>["hotel","camping","museum","amusement"].includes(a.type));
+ if(k==="sport")return assets.some(a=>a.type==="sports");
+ if(k==="budget")return budget().net<2||state.satisfaction<65;
+ if(k==="flood")return state.tiles.some((t,i)=>t.road&&t.terrain!=="water"&&neighbors(i).some(n=>state.tiles[n].terrain==="water"));
+ return true;
+}
+function utilityEvent(){
+ const q=utilityStatus(),type=["energy","water","sewer"].sort((a,b)=>q[a].ratio-q[b].ratio)[0];
+ if(q[type].ratio>=.86||state.events.some(e=>!e.resolved&&e.kind==="utilityShortage")||state.events.some(e=>e.kind==="utilityShortage"&&state.month-e.month<5))return false;
+ const label={energy:"strøm",water:"vann",sewer:"avløp"}[type];
+ const amount=Math.ceil(q[type].missing*1.12),cost=type==="energy"?Math.max(1,amount*.25):Math.max(1,amount*.025);
+ state.events.unshift({id:state.nextId++,kind:"utilityShortage",utilityType:type,title:"Kapasitetsmangel: "+label,text:"Byens behov er "+dec(q[type].need)+", men kapasiteten er bare "+dec(q[type].supply)+". Nye prosjekter bremses ved alvorlig mangel.",month:state.month,resolved:false,options:[{label:"Kjøp midlertidig kapasitet (6 måneder)",cost:Math.round(cost*10)/10,trust:2,impact:0,utilityType:type,utilityAmount:amount},{label:"Iverksett midlertidige sparetiltak (3 måneder)",cost:.5,trust:-1,impact:0,utilityType:type,utilityAmount:amount*.35,utilityMonths:3},{label:"Avvent permanente anlegg",cost:0,trust:-4,impact:0}]});
+ return true;
+}
+function applyContextOption(o){if(o.utilityType)state.effects.push({name:"Midlertidig forsyning",utilityType:o.utilityType,utilityAmount:o.utilityAmount,until:state.month+(o.utilityMonths||6)})}
+function retireStaleEvents(){
+ const c=state.context;
+ for(const e of state.events.filter(e=>!e.resolved)){
+  let group={closure:"school",youth:"youth",parking:"parking",employer:"transport",tourists:"tourism"}[e.kind];
+  let closed=group&&Number.isFinite(c.recent[group])&&c.recent[group]>=e.month&&!scenarioEligible(e.kind);
+  if(e.kind==="utilityShortage"&&e.utilityType&&utilityStatus()[e.utilityType]?.ratio>=1)closed=true;if(e.kind==="busCapacity"){let r=state.routes.find(r=>r.id===e.routeId);if(!r||transitStats(r).unmet<=100)closed=true}
+  if(closed){e.resolved=true;e.choice="Saken trukket: endrede forhold etter gjennomførte tiltak";log(e.title+" – ikke lenger aktuell.")}
+ }
+}
+function packState(s){
+ if(!Array.isArray(s.tiles))return s;
+ let packed=[];
+ for(let k=0;k<s.tiles.length;k++){let t=s.tiles[k];if(t.road||t.zone||t.asset||t.level||t.private||t.damage||t.connection||t.roadBuilt!==undefined||t.terrain!==generateTile(k%W,Math.floor(k/W)).terrain)packed.push([k,t])}
+ return {...s,tiles:undefined,mapWidth:W,mapHeight:H,packedTiles:packed};
+}
+function expandMap(s){
+ if(!s||s.schema!==2)return s;
+ if(!Array.isArray(s.tiles)&&Array.isArray(s.packedTiles)&&s.mapWidth===W&&s.mapHeight===H){s.tiles=Array.from({length:W*H},(_,k)=>generateTile(k%W,Math.floor(k/W)));for(let [k,t] of s.packedTiles)if(k>=0&&k<s.tiles.length)s.tiles[k]=t;delete s.packedTiles}
+ if(s.tiles?.length===72*54){let old=s.tiles;s.tiles=Array.from({length:W*H},(_,k)=>generateTile(k%W,Math.floor(k/W)));for(let y=0;y<54;y++)for(let x=0;x<72;x++)s.tiles[y*W+x]=old[y*72+x]}
+ s.mapWidth=W;s.mapHeight=H;return s;
+}
+function renderUtilities(){
+ $("#main").innerHTML=utilityPanel()+projectsPanel()+'<section class="panel"><div class="row"><h3>Vann, avløp og energi</h3>'+button("Åpne direktør","director","primary")+'</div><div class="actions">'+button("Bygg vannverk","water")+button("Bygg avløpsanlegg","sewer")+button("Bygg energiselskap","energy")+'</div>'+state.assets.filter(a=>["water","sewer","energy"].includes(a.type)).map(a=>'<div class="grant-row"><div><b>'+esc(a.name)+'</b><p>'+fmt(a.capacity)+' '+TYPES[a.type].unit+' · kvalitet '+opQuality(a)+' %</p></div>'+button("Drift","asset-"+a.id)+'</div>').join("")+'</section>';
+ hook(v=>{if(v==="director")directorDialog("utilities");else if(v.startsWith("asset-"))opDetail(byId(+v.slice(6)));else setTool("facility",v)},$("#main"));
+}
+function visitorBoost(){return Math.max(-.5,partnershipImpact()+(state.effects||[]).filter(e=>e.until>state.month).reduce((n,e)=>n+(e.tourism||0),0))}
+function festivalRecord(e,o){
+ if(!["festival","sport","exhibition"].includes(e.kind)||!(o.impact>0))return;
+ state.festivals??=[];const effect=state.effects.findLast(a=>a.name===e.title&&a.until===state.month+6);
+ if(effect)effect.festivalId=e.id;
+ state.festivals.unshift({id:e.id,name:o.label,month:state.month,until:state.month+6,investment:o.cost,municipalNet:0,extraTourists:0,extraSpend:0,extraBus:0,extraBusiness:0,months:0,complete:false});
+ state.festivals=state.festivals.slice(0,40);
+}
+function recordFestivalMonth(actual){
+ for(let f of (state.festivals||[]).filter(f=>!f.complete)){
+  if(state.month>=f.until){f.complete=true;log("Arrangementsregnskap: "+f.name+" · netto ringvirkning etter støtte "+money(f.municipalNet-f.investment));continue}
+  if(!state.effects.some(e=>e.festivalId===f.id&&e.until>state.month))continue;
+  const effects=state.effects,fullTour=tourismForecast(),fullBiz=businessSummary(),fullBus=state.routes.reduce((n,r)=>n+transitStats(r).riders,0)+railTotals().riders;
+  try{state.effects=effects.filter(e=>e.festivalId!==f.id);let base=budget(),tour=tourismForecast(),biz=businessSummary(),bus=state.routes.reduce((n,r)=>n+transitStats(r).riders,0)+railTotals().riders;
+   f.municipalNet+=actual.net-base.net;f.extraTourists+=Math.max(0,fullTour.visitors-tour.visitors);f.extraSpend+=fullTour.spend-tour.spend;f.extraBus+=fullBus-bus;f.extraBusiness+=fullBiz.gross-biz.gross;f.months++;
+  }finally{state.effects=effects}
+ }
+}
+function festivalPanel(){
+ let fs=state.festivals||[];if(!fs.length)return "";
+ return '<section class="panel"><h3>Arrangementsregnskap</h3>'+fs.slice(0,8).map(f=>'<article class="card"><div class="row"><b>'+esc(f.name)+'</b><span class="pill '+(f.complete?"good":"warn")+'">'+(f.complete?"Sluttrapport":"Pågår")+'</span></div><div class="row"><span>Kommunal støtte</span><b>'+money(f.investment)+'</b></div><div class="row"><span>Ekstra turister</span><b>'+fmt(f.extraTourists)+'</b></div><div class="row"><span>Ekstra omsetning i virksomhetene</span><b>'+money(f.extraBusiness)+'</b></div><div class="row"><span>Anslått ekstra lokalt turistforbruk</span><b>'+money(f.extraSpend)+'</b></div><div class="row"><span>Ekstra kollektivreiser</span><b>'+fmt(f.extraBus)+'</b></div><div class="row"><span>Netto virkning i driftsregnskap</span><b>'+money(f.municipalNet)+'</b></div><div class="row"><span>Resultat etter festivalstøtte</span><b class="'+(f.municipalNet>=f.investment?"good":"bad")+'">'+money(f.municipalNet-f.investment)+'</b></div></article>').join("")+'<p class="sub">Beregnet ved å sammenligne samme måneds budsjett med og uten festivalen. Lokalt forbruk er ikke kommunal inntekt. Andre samtidige tiltak kan overlappe virkningene.</p></section>';
+}
+function fleetExpansion(){
+ const u=state.admin.units.traffic,t=infraState();
+ if(!u.auto||u.priority==="savings"||!transitPlanState().enabled)return 0;
+ if(t.fleetMonth!==state.month){t.fleetMonth=state.month;t.fleetAdded=0}
+ let max=["extreme","temporary"].includes(u.priority)?5:growthMandate(u)?3:1,added=0;
+ for(let r of state.routes.filter(r=>r.managedBy==="traffic"||t.autoFleet)){
+  let stats=transitStats(r);
+  if(stats.valid&&railRelief(r)>0&&r.buses>1&&stats.demand<stats.cap*.48&&state.month%3===0&&r.lastRailReduction!==state.month){r.buses--;r.lastRailReduction=state.month;adminLog("traffic","Redusert bussflåte på "+r.name+" etter åpning av bane. Lavere drift.",0);continue}
+  if(!stats.valid||stats.unmet<200||r.buses>=30||t.fleetAdded>=max||!affordableTransport(2))continue;
+  if(unitSpend("traffic",2)){r.buses++;r.frequency=Math.min(20,Math.max(r.frequency,r.buses+1));t.fleetAdded++;added++;adminLog("traffic","Ekstra buss til "+r.name+" på grunn av kapasitetsbehov",2)}
+ }
+ return added;
+}
+function busCapacityEvent(){
+ if(state.events.some(e=>e.kind==="busCapacity"&&!e.resolved)||state.events.some(e=>e.kind==="busCapacity"&&state.month-e.month<4))return false;
+ const r=state.routes.filter(r=>r.active).map(r=>({r,s:transitStats(r)})).filter(x=>x.s.valid&&x.s.unmet>400).sort((a,b)=>b.s.unmet-a.s.unmet)[0];
+ if(!r)return false;state.events.unshift({id:state.nextId++,kind:"busCapacity",routeId:r.r.id,title:"Bussruten "+r.r.name+" er overbelastet",text:fmt(r.s.unmet)+" beregnede passasjerreiser får ikke plass denne måneden."+(visitorBoost()>.1?" Festivaler og andre arrangementer øker etterspørselen.":""),month:state.month,resolved:false,options:[{label:"Kjøp to ekstra busser",cost:4,trust:3,busRoute:r.r.id,busAdd:2},{label:"Kjøp én ekstra buss",cost:2,trust:2,busRoute:r.r.id,busAdd:1},{label:"Avvent, direktøren får vurdere situasjonen",cost:0,trust:-2}]});return true;
+}
+function applyLinkedOption(e,o){districtResult(e,o);applyContextOption(o);if(o.busRoute){let r=state.routes.find(r=>r.id===o.busRoute);if(r){r.buses+=o.busAdd;r.frequency=Math.min(20,Math.max(r.frequency,r.buses+1))}}festivalRecord(e,o);if(e.kind==="tourismDeal"&&String(o.label).includes("Opprett et destinasjonsselskap"))createPartnership(state,e,o.cost)}
+// One or more practical agency projects based on demand, capacity and delegated budget.
+function agencyDevelopment(){
+ const p=state.admin.units.planning;if(p.auto&&growthMandate(p)&&state.month%2===0&&utilityStatus().pressure<.30){
+  let desired=["extreme","temporary"].includes(p.priority)?8:3,placed=0;
+  for(let k=0;k<state.tiles.length&&placed<desired;k++){
+   let t=state.tiles[k],pos=point(k);if(t.zone||t.asset||t.road||!landPassable(k)||!neighbors(k).some(j=>state.tiles[j].road&&state.tiles[j].terrain!=="water"))continue;
+   if(!unitSpend("planning",.18))break;t.zone=placed%4===3?"commercial":"residential";t.level=0;t.terrain="grass";placed++;
+  }
+  if(placed)adminLog("planning","Regulert "+placed+" tomter ved eksisterende infrastruktur",placed*.18);
+ }
+ for(const [id,types] of Object.entries({welfare:["school","secondary","kind","care","club"],culture:["library","sports","culture"],economy:["shopping","market","restaurant"]})){
+  const u=state.admin.units[id];if(!u.auto||!growthMandate(u))continue;
+  let max=["extreme","temporary"].includes(u.priority)?2:1;if(state.month%2&&!["extreme","temporary"].includes(u.priority))continue;
+  for(let i=0;i<max;i++){
+   let choices=types.map(type=>{let group=state.assets.filter(a=>a.type===type),pending=municipalProjects().filter(p=>p.status==="building"&&p.asset.type===type).map(p=>p.asset),p=SERVICE_TYPES[type];if(p){let demand=state.pop*p[0],cap=group.reduce((n,a)=>n+a.capacity*p[1]*Math.min(1,opQuality(a)/85),0)+pending.reduce((n,a)=>n+a.capacity*p[1],0);return {type,need:Math.max(0,demand-cap),ratio:cap/Math.max(1,demand)}}let f=group.map(a=>venueForecast(a));return {type,need:pending.length?0:group.length?f.filter(r=>r.fill>.9&&r.net>0).length:1,ratio:group.length?f.some(r=>r.fill>.9&&r.net>0)?.8:1.3:.5}}).filter(x=>x.need>0&&x.ratio<.9).sort((a,b)=>a.ratio-b.ratio);
+   let made=false;
+   for(let {type,need} of choices){
+    let d=TYPES[type],p=SERVICE_TYPES[type],cap=Math.max(10,Math.min(d.capacity,Math.round(p?need/p[1]:d.capacity))),cost=buildCost(type,cap);if(cost>Math.min(unitRemaining(id),fiscalStatus().free))continue;
+    let sites=[];for(let k=0;k<state.tiles.length;k++){let t=state.tiles[k];if(!t.zone&&!t.asset&&!t.road&&landPassable(k)&&neighbors(k).some(j=>state.tiles[j].road&&state.tiles[j].terrain!=="water"))sites.push(k)}
+    if(!sites.length)continue;let k=sites[Math.floor(rng()*sites.length)],pos=point(k);if(!unitSpend(id,cost))continue;
+    let a={id:state.nextId++,x:pos.x,y:pos.y,type,name:autoBuildingName(pos.x,pos.y,type),autoName:true,capacity:cap,owner:"municipal",condition:100,age:0,maintenance:1,quality:"normal",rate:28,occupancy:65};queuePublicAsset(a,cost,id);adminLog(id,"Byggestart: "+a.name+" ("+fmt(cap)+" "+d.unit+")",cost);made=true;break;
+   }if(!made)break;
+  }
+ }
+}
+function partnershipImpact(){return (state.partnerships||[]).filter(c=>c.active).reduce((n,c)=>n+Math.min(.30,.08+Math.sqrt(Math.max(0,c.budget)/12)*.28),0)}
+function partnershipCosts(){return (state.partnerships||[]).filter(c=>c.active).reduce((n,c)=>n+c.budget/12,0)}
+function createPartnership(s,e,cost){
+ s.partnerships??=[];if(s.partnerships.some(c=>c.kind==="destination"))return;
+ s.partnerships.push({id:s.nextId++,kind:"destination",name:s.name.replace(/ kommune$/i,"")+" Destinasjon AS",director:"Hanne Bergli",active:true,budget:1.8,investment:cost||4,created:e?.month??s.month,auto:true});
+}
+function partnershipPanel(){
+ let rows=state.partnerships||[];return '<section class="panel"><h3>Kommunale samarbeid og selskaper</h3>'+(rows.map(c=>'<div class="grant-row"><div><b>'+esc(c.name)+'</b><p>'+esc(c.director)+' · '+(c.active?"Aktiv markedsføring":"Inaktiv")+'</p><p>'+money(c.budget)+' / år · '+(c.active?"+"+fmt(Math.min(.30,.08+Math.sqrt(c.budget/12)*.28)*100)+" % turistetterspørsel":"Ingen aktiv effekt")+'</p></div>'+button("Åpne selskap","partner-"+c.id)+'</div>').join("")||'<p class="sub">Når du oppretter destinasjonsselskap gjennom næringslivssaken, vises det her med varig markedsføring og driftsbudsjett.</p>')+'</section>';
+}
+function partnershipDialog(c){
+ const impact=c.active?Math.min(.30,.08+Math.sqrt(c.budget/12)*.28):0;
+ form(c.name,field("Selskapsnavn","name",c.name,"text")+field("Årlig markedsføringsbudsjett (mill. kr)","budget",c.budget,"number",0,30,.1)+check("Drift og regional markedsføring aktiv","active",c.active)+check("La direktøren foreslå og tilpasse budsjettet årlig","auto",c.auto)+'<p class="sub">Daglig leder: '+esc(c.director)+'. Selskapet promoterer regionen gjennom simulert markedsføring, ikke reklamer i appen. Investert ved etablering: '+money(c.investment)+'. Nåværende modellert økning i turistetterspørsel: '+fmt(impact*100)+' %.</p>',"Vedta",f=>{c.name=String(f.get("name"));c.budget=+f.get("budget");c.active=f.has("active");c.auto=f.has("auto");save();closeModal();render();toast("Selskapets drift er oppdatert.")});
+}
+function updatePartnerships(){
+ if(state.month%12!==0)return;
+ const u=state.admin.units.culture;
+ for(const c of state.partnerships||[])if(c.auto&&c.active){
+  c.budget=u.priority==="savings"?Math.max(.5,c.budget*.8):growthMandate(u)?Math.min(6,c.budget*1.15):c.budget;
+  c.budget=Math.round(c.budget*10)/10;adminLog("culture",c.name+" vedtok markedsføringsramme "+money(c.budget)+" for året",0);
+ }
+}
+const EVENT_COOLDOWN={festival:12,sport:24,exhibition:20,tourismDeal:48,strike:18,youth:15,closure:24,parking:15,employer:18,tourists:12,flood:18,cut:18,developer:10,budget:10,protest:15,decline:8};
+function cooldownEligible(kind){if(kind==="tourismDeal"&&(state.partnerships||[]).some(c=>c.kind==="destination"))return false;return !state.events.some(e=>e.kind===kind&&(!e.resolved||state.month-e.month<(EVENT_COOLDOWN[kind]||12)))}
+
+// Rail is planned along existing transport corridors, never bulldozes property.
+// Construction is a real multi-year commitment with monthly, budget-authorized payments.
+const RAIL_TYPES={tram:{name:"Trikk / bybane",base:190,per:34,duration:24,fare:30,capacity:145,op:.55,color:"#b35ad4"},train:{name:"Lokaltog",base:430,per:65,duration:42,fare:42,capacity:280,op:.92,color:"#e18f3a"}};
+function railState(s=state){s.rail??={auto:false,lines:[],status:"Ingen baneprosjekter vedtatt."};return s.rail}
+function railEligibleRoute(r){return r&&r.path?.length>=5&&r.stops?.length>=2&&r.path.every(p=>roadUsable(p.x,p.y)&&tile(p.x,p.y).road!=="ferry")}
+function railStats(l){
+ const type=RAIL_TYPES[l.type],n=l.path.length,valid=l.status==="open"&&l.active&&l.path.every(p=>roadUsable(p.x,p.y)&&tile(p.x,p.y).road!=="ferry");
+ const demand=Math.round(Math.max(0,(l.demand||0)*(state.pop/Math.max(1,l.startPop||state.pop))*Math.exp(-(l.fare-type.fare)/90)*(1+visitorBoost()*.5)));
+ const capacity=l.frequency*type.capacity*16*30, riders=valid?Math.min(demand,capacity):0,revenue=riders*l.fare/1e6,cost=l.status==="open"?(valid?type.op+n*.018+l.frequency*.095:(type.op*.15)):0;
+ return {valid,demand,capacity,riders,revenue,cost,net:revenue-cost,carTrips:Math.round(riders*.42)};
+}
+function railRelief(r){return railState().lines.filter(l=>l.status==="open"&&l.active&&l.source===r.id&&railStats(l).valid).reduce((n,l)=>n+railStats(l).riders,0)}
+function railTotals(){let lines=railState().lines.map(railStats);return {riders:lines.reduce((n,r)=>n+r.riders,0),carTrips:lines.reduce((n,r)=>n+r.carTrips,0),revenue:lines.reduce((n,r)=>n+r.revenue,0),cost:lines.reduce((n,r)=>n+r.cost,0)}}
+function railQuote(type,r){const d=RAIL_TYPES[type];return d.base+d.per*r.path.length}
+function startRail(type,r,name,managed=false){
+ if(!RAIL_TYPES[type]||!railEligibleRoute(r)||railState().lines.some(l=>l.source===r.id&&l.status!=="cancelled"))return false;
+ const d=RAIL_TYPES[type],total=railQuote(type,r),demand=Math.max(600,transitStats(r).demand*1.65+state.pop*.052);
+ const l={id:state.nextId++,type,name,source:r.id,path:r.path.map(p=>({...p})),stations:r.stops.map(id=>state.stops.find(s=>s.id===id)).filter(Boolean).map(s=>({x:s.x,y:s.y,name:s.name})),total,paid:0,duration:d.duration,month:state.month,active:true,status:"building",fare:d.fare,frequency:type==="tram"?6:4,demand,startPop:state.pop,managed,lastPayment:null};
+ railState().lines.push(l);adminLog("traffic",name+" vedtatt. Total investeringsprognose "+kr(total)+".",0);return l;
+}
+function railDirector(){
+ const t=railState(),u=state.admin.units.traffic;
+ // Projects cannot bypass delegated budgets or the municipality's cash/investment ceilings.
+ for(const l of t.lines.filter(l=>l.status==="building"&&l.lastPayment!==state.month)){
+  if(!u.auto||u.priority==="savings"){t.status="Baneprosjekt venter på investeringsmandat.";continue}
+  const installment=Math.min(l.total-l.paid,l.total/l.duration,unitRemaining("traffic"),fiscalStatus().free);
+  if(installment<.001){t.status=l.name+" venter på finansiering.";continue}
+  if(!unitSpend("traffic",installment))continue;l.paid=Math.min(l.total,l.paid+installment);l.lastPayment=state.month;
+  t.status=l.name+": "+fmt(l.paid/l.total*100)+" % finansiert og bygget.";
+  if(l.paid>=l.total-.001){l.paid=l.total;l.status="open";l.openMonth=state.month;adminLog("traffic",l.name+" åpnet for passasjerer.",0)}
+ }
+ if(t.auto&&u.auto&&growthMandate(u)&&u.budget>=350&&state.pop>=60000&&!t.lines.some(l=>l.status==="building")){
+  const r=state.routes.filter(r=>railEligibleRoute(r)&&!t.lines.some(l=>l.source===r.id&&l.status!=="cancelled")).sort((a,b)=>transitStats(b).demand-transitStats(a).demand)[0];
+  if(r&&transitStats(r).demand>=4500&&unitRemaining("traffic")>=60){let type=state.pop>=150000&&r.path.length>=12&&u.budget>=750?"train":"tram";let l=startRail(type,r,RAIL_TYPES[type].name+" · "+r.name,true);if(l)t.status=l.name+" planlagt."}
+ }
+}
+function railPanel(){
+ const t=railState(),q=railTotals();
+ return '<section class="panel"><div class="row"><h2>Trikk, bybane og tog</h2>'+button("Nytt baneprosjekt","rail-new","primary")+'</div><p>'+esc(t.status)+'</p><div class="row"><span>Passasjerreiser / mnd.</span><b>'+fmt(q.riders)+'</b></div><div class="row"><span>Anslåtte erstattede bilreiser / mnd.</span><b>'+fmt(q.carTrips)+'</b></div><div class="row"><span>Driftsresultat / mnd.</span><b>'+kr(q.revenue-q.cost)+'</b></div>'+t.lines.map(l=>{let v=railStats(l);return '<div class="card" style="margin-top:8px"><div class="row"><h3>'+esc(l.name)+'</h3><span class="pill">'+({building:"Under bygging",open:"Bygget",paused:"Pauset",cancelled:"Avbrutt"}[l.status])+'</span></div><div class="row"><span>Investert / total</span><b>'+kr(l.paid)+' / '+kr(l.total)+'</b></div><div class="bar"><i style="width:'+clamp(l.paid/l.total*100,0,100)+'%"></i></div><p>'+l.stations.length+' stasjoner · '+fmt(v.riders)+' passasjerer/mnd. · '+kr(v.net)+'/mnd.</p><div class="actions">'+button("Administrer","rail-edit-"+l.id)+button("Vis på kart","rail-show-"+l.id)+'</div></div>'}).join("")+'<p class="sub">Baneanlegg følger en eksisterende busskorridor. Utbygging betales månedlig fra samferdselsrammen, og stanser når finansiering mangler. Velg automatisk baneutbygging i direktørens mandat. Bilreiser og utslipp er simulerte estimater; bane gir ikke garantert overskudd.</p></section>';
+}
+function railAction(v){
+ if(v==="rail-new"){
+  const routes=state.routes.filter(r=>railEligibleRoute(r)&&!railState().lines.some(l=>l.source===r.id&&l.status!=="cancelled"));
+  if(!routes.length){toast("Lag en sammenhengende bussrute med minst 5 veiruter først.");return true}
+  form("Vedta baneprosjekt",selectField("Korridor","route",routes.map(r=>[String(r.id),esc(r.name)+" · "+r.path.length+" ruter · trikk "+kr(railQuote("tram",r))+" / tog "+kr(railQuote("train",r))]),String(routes[0].id))+selectField("Banetype","type",[["tram","Trikk / bybane"],["train","Lokaltog"]],"tram")+field("Prosjektnavn","name","Ny kollektivbane","text")+'<p class="notice">Trikk tidligst 24 måneder, tog 42. Direktoratet betaler av vedtatte rammer. Restkostnad må finansieres hvert budsjettår.</p>',"Vedta prosjekt",f=>{const r=routes.find(x=>x.id===+f.get("route"));if(!startRail(String(f.get("type")),r,String(f.get("name")).trim()||"Ny kollektivbane")){toast("Korridoren er ikke ledig.");return}save();closeModal();render();toast("Baneprosjektet er vedtatt.")});return true;
+ }
+ if(!v.startsWith("rail-"))return false;
+ const l=railState().lines.find(l=>l.id===+v.split("-").at(-1));if(!l)return true;
+ if(v.startsWith("rail-show-")){const p=l.path[0];if(p&&matrix){pan={x:(W/2-p.x)*matrix.cell,y:(H/2-p.y)*matrix.cell};closePanel()}return true}
+ form(l.name,field("Navn","name",l.name,"text")+field("Billettpris","fare",l.fare,"number",0,150)+field("Avganger per time","freq",l.frequency,"number",1,15)+check("Åpen for passasjerer når ferdig","active",l.active)+selectField("Prosjektstatus","status",l.status==="open"?[["open","Ferdig"]]:l.status==="cancelled"?[["cancelled","Avbrutt"]]:[["building","Fortsett utbygging"],["paused","Sett på pause"],["cancelled","Avbryt (utbetalte penger tilbakebetales ikke)"]],l.status),'Lagre',f=>{l.name=String(f.get("name"));l.fare=+f.get("fare");l.frequency=+f.get("freq");l.active=f.has("active");l.status=String(f.get("status"));save();closeModal();render()});return true;
+}
+function drawRail(c,circle,cell){
+ for(const l of railState().lines.filter(l=>["building","open","paused"].includes(l.status))){const d=RAIL_TYPES[l.type];c.strokeStyle=d.color;c.lineWidth=.12;c.setLineDash(l.status==="open"?[]:[.18,.1]);c.beginPath();l.path.forEach((p,i)=>i?c.lineTo(p.x+.65,p.y+.65):c.moveTo(p.x+.65,p.y+.65));c.stroke();c.setLineDash([]);for(const s of l.stations){circle(s.x+.65,s.y+.65,.15,d.color);if(cell>=14){c.fillStyle="white";c.font="bold .16px sans-serif";c.textAlign="center";c.textBaseline="middle";c.fillText(l.type==="tram"?"T":"J",s.x+.65,s.y+.65)}}}
+}
+// Local issues and local results stay attached to the affected district.
+function districtEffects(s=state){s.districtEffects??=[];return s.districtEffects}
+function districtModifier(x,y){return districtEffects().filter(e=>e.sector===sectorId(x,y)&&e.until>state.month).reduce((n,e)=>n+e.business,0)}
+function regionalIssue(){
+ const ds=SECTORS.filter(s=>state.progress.unlocked.includes(s.id)).map(s=>{const homes=state.tiles.filter((t,k)=>t.zone==="residential"&&t.level>0&&sectorId(k%W,Math.floor(k/W))===s.id).length;return {s,homes}}).filter(d=>d.homes>=6);
+ if(!ds.length||state.events.some(e=>e.kind==="district"&&(!e.resolved||state.month-e.month<7)))return false;
+ const d=ds[Math.floor(rng()*ds.length)].s,name=state.districts[d.id]||d.name,kind=Math.floor(rng()*3);
+ const data=[
+ ["Handelsstanden i "+name+" mister kunder","Lokale butikker ber om et attraktivt nærmiljø og bedre tilgang.",[{label:"Lokalt månedlig aktivitetsprogram",cost:2.2,trust:1,business:.16},{label:"Gågatekampanje og lokal markedsføring",cost:.8,trust:1,business:.08},{label:"Ingen ekstra støtte",cost:0,trust:-1,business:-.12}]],
+ ["Nabolagsaksjon i "+name,"Beboere ønsker et tryggere nærmiljø. En lokal konflikt kan påvirke tilflytting og aktivitet.",[{label:"Nærmiljøtiltak og medvirkning",cost:3,trust:2,business:.12},{label:"Midlertidig dialog og tiltak",cost:.5,trust:1,business:.04},{label:"Ingen tiltak",cost:0,trust:-1,business:-.1}]],
+ ["Lokalt idretts- og kulturinitiativ i "+name,"Frivillige vil skape aktivitet i bydelen. Resultatet kan løfte lokal handel.",[{label:"Støtt arrangementet",cost:1.4,trust:1,business:.18},{label:"Lite driftstilskudd",cost:.35,trust:.5,business:.06},{label:"Avslå",cost:0,trust:0,business:-.03}]]
+ ][kind];
+ state.events.unshift({id:state.nextId++,kind:"district",sector:d.id,title:data[0],text:data[1]+" Effekten gjelder først og fremst denne bydelen i seks måneder.",month:state.month,resolved:false,options:data[2]});return true
+}
+function districtResult(e,o){if(e.kind==="district"){districtEffects().push({id:e.id,sector:e.sector,name:e.title,business:o.business||0,until:state.month+6,month:state.month});log("Lokalt resultat i "+state.districts[e.sector]+": "+(o.business>=0?"+":"")+fmt(o.business*100)+" % lokal etterspørsel i seks måneder.")}}
+function districtInfo(){return '<section class="panel"><h2>Bydeler og lokale konsekvenser</h2>'+SECTORS.filter(s=>state.progress.unlocked.includes(s.id)).map(s=>{let e=districtEffects().filter(e=>e.sector===s.id&&e.until>state.month),p=sectorPopulation(s.id);return '<div class="grant-row"><div><b>'+esc(state.districts[s.id]||s.name)+'</b><p>'+fmt(p)+' innbyggere (anslag)'+(e.length?' · '+e.map(x=>esc(x.name)+" ("+(x.business>=0?"+":"")+fmt(x.business*100)+" % lokal etterspørsel til "+date({month:x.until})+")").join(" · "):'')+'</p></div>'+button("Navn","district-name-"+s.id)+'</div>'}).join("")+'</section>'}
+function sectorPopulation(id){let total=0,local=0;for(let k=0;k<state.tiles.length;k++){const t=state.tiles[k];if(t.zone==="residential"&&t.level){total+=t.level;if(sectorId(k%W,Math.floor(k/W))===id)local+=t.level}}return Math.round(state.pop*local/Math.max(1,total))}
+
+// Public works pipeline: paid investments reserve a site until commissioning.
+function municipalProjects(s=state){s.projects??=[];return s.projects}
+function projectAt(x,y){return municipalProjects().find(p=>p.status==="building"&&p.asset.x===x&&p.asset.y===y)}
+function constructionDuration(type,cap){let d=TYPES[type];return type==="park"?2:Math.max(2,Math.min(36,Math.round(3+Math.sqrt(buildCost(type,cap))*1.1)))}
+function queuePublicAsset(a,cost,director=null){
+ const t=tile(a.x,a.y);if(t.asset||t.road||projectAt(a.x,a.y))return false;
+ const p={id:a.id,asset:a,cost,unit:director,status:"building",start:state.month,due:state.month+constructionDuration(a.type,a.capacity)};
+ t.zone=null;t.level=0;t.terrain="grass";municipalProjects().push(p);return p;
+}
+function finishPublicProjects(){
+ for(const c of state.connections.filter(c=>c.building&&c.due<=state.month)){c.active=true;c.building=false;adminLog("traffic",c.name+" åpnet for trafikk.",0)}
+ for(const p of municipalProjects().filter(p=>p.status==="building"&&p.due<=state.month)){
+  const a=p.asset,t=tile(a.x,a.y);if(t.asset||t.road||t.terrain==="water"){p.status="blocked";log(a.name+" kunne ikke ferdigstilles fordi tomten var blokkert.");continue}
+  t.asset=a.id;t.zone=null;t.level=0;t.terrain="grass";state.assets.push(a);p.status="complete";p.completed=state.month;state.satisfaction=clamp(state.satisfaction+.3,0,100);trackContext();
+  log(a.name+" ferdigstilt og åpnet for bruk.");if(p.unit)adminLog(p.unit,a.name+" åpnet for bruk.",0)
+ }
+}
+function projectsPanel(){let list=municipalProjects().filter(p=>p.status==="building");return '<section class="panel"><h2>Kommunale byggeprosjekter</h2>'+(list.length?list.map(p=>'<div class="grant-row"><div><b>'+esc(p.asset.name)+'</b><p>'+esc(TYPES[p.asset.type].name)+' · '+kr(p.cost)+' · åpner '+date({month:p.due})+'</p><div class="bar"><i style="width:'+clamp((state.month-p.start)/Math.max(1,p.due-p.start)*100,0,100)+'%"></i></div></div></div>').join(""):'<p class="sub">Ingen kommunale byggeprosjekter under arbeid.</p>')+'</section>'}
+function publicProjectDialog(p){modal(p.asset.name,'<span class="pill warn">Under bygging</span><div class="row"><span>Investering betalt</span><b>'+kr(p.cost)+'</b></div><div class="row"><span>Åpner</span><b>'+date({month:p.due})+'</b></div><div class="row"><span>Planlagt kapasitet</span><b>'+fmt(p.asset.capacity)+' '+TYPES[p.asset.type].unit+'</b></div><p>Inntekter, drift og kapasitet kommer først når anlegget er ferdigstilt.</p>')}
+function extendedChallenges(v){
+ const p=state.progress,q=utilityStatus(),r=railTotals(),lines=railState().lines.filter(l=>l.status==="open"&&railStats(l).valid),n=state.pop,
+  bus=state.routes.filter(x=>transitStats(x).valid),venues=state.assets.filter(a=>BUSINESS[a.type]),built=municipalProjects().filter(x=>x.status==="complete").length,
+  fs=(state.festivals||[]).filter(f=>f.complete),local=districtEffects(),profit=budget().net;
+ const a=[
+ ["pop60","Fra bygd til by","Innbyggere",n,60000,60,8],["pop100","Storbyen vokser","Innbyggere",n,100000,90,13],["pop200","Regional motor","Innbyggere",n,200000,140,22],
+ ["road50","Veier til nye nabolag","Nye veiruter",v.roads,50,65,9],["road150","Sammenhengende kommune","Nye veiruter",v.roads,150,105,16],["zone100","Plass til flere","Nye regulerte ruter",v.zones,100,80,12],["zone300","Nye bysamfunn","Nye regulerte ruter",v.zones,300,120,18],
+ ["bus5","Et godt bussnett","Aktive bussruter",v.routes,5,55,8],["bus10","Buss i alle retninger","Aktive bussruter",v.routes,10,75,11],["bus20","Regionalt kollektivnett","Aktive bussruter",v.routes,20,110,17],["stop20","Kort vei til bussen","Busstopp",v.stops,20,55,8],["stop50","Kollektivby","Busstopp",v.stops,50,90,13],
+ ["riders20","La bilen stå","Passasjerreiser/mnd.",bus.reduce((n,x)=>n+transitStats(x).riders,0)+r.riders,20000,65,9],
+ ["riders60","Kollektiv hverdag","Passasjerreiser/mnd.",bus.reduce((n,x)=>n+transitStats(x).riders,0)+r.riders,60000,110,16],
+ ["bridge","Over fjorden","Aktive broer/tunneler",state.connections.filter(c=>c.active&&c.type!=="ferry").length,1,90,12],["islands3","Øykommunen","Aktive øyforbindelser",state.connections.filter(c=>c.active).length,3,105,16],
+ ["tram","På skinner","Bybaner/trikker i drift",lines.filter(l=>l.type==="tram").length,1,120,18],["train","Jernbaneknutepunkt","Lokaltog i drift",lines.filter(l=>l.type==="train").length,1,140,22],["railgreen","Grønn mobilitet","Estimerte erstattede bilreiser/mnd.",r.carTrips,12000,100,16],
+ ["waterworks","Trygt drikkevann","Vannverk",state.assets.filter(a=>a.type==="water").length,2,65,9],["sewer","Rent vannmiljø","Avløpsanlegg",state.assets.filter(a=>a.type==="sewer").length,2,70,10],["power","Lokal kraft","MW lokal produksjon",state.assets.filter(a=>a.type==="energy").reduce((n,a)=>n+a.capacity,0),60,85,13],
+ ["school","Læringsbyen","Grunnskoler og ungdomsskoler",state.assets.filter(a=>["school","secondary"].includes(a.type)).length,6,70,10],["youth","Gode oppvekstvilkår","Fritidsklubber",state.assets.filter(a=>a.type==="club").length,4,70,10],["care","Trygg alderdom","Omsorgsplasser",state.assets.filter(a=>a.type==="care").reduce((n,a)=>n+a.capacity,0),500,85,12],
+ ["park","Grønne møteplasser","Parker",state.assets.filter(a=>a.type==="park").length,5,65,9],["build5","Fra vedtak til virkelighet","Ferdigstilte nye offentlige prosjekter",built,5,60,9],["build20","Langsiktig utbygger","Ferdigstilte nye offentlige prosjekter",built,20,100,15],
+ ["biz10","Næringsliv i utvikling","Virksomheter",venues.length,10,70,10],["biz25","Et variert sentrum","Virksomheter",venues.length,25,110,16],["tour15","Et reisemål å regne med","Turister/mnd.",v.visitors,15000,90,14],["tour35","Turistmagnet","Turister/mnd.",v.visitors,35000,130,20],
+ ["destination","Destinasjonssamarbeid","Aktive destinasjonsselskaper",(state.partnerships||[]).filter(x=>x.active).length,1,65,9],["festival3","Arrangementsby","Fullførte arrangementsrapporter",fs.length,3,65,10],["festprofit","Bærekraftig arrangementsøkonomi","Arrangementsregnskap med positiv kommunal netto",fs.filter(f=>f.municipalNet>=f.investment).length,1,90,14],
+ ["local3","Nært lokaldemokrati","Behandlede lokale saker",local.length,3,55,8],["grant10","Partnerskap med staten","Innvilgede tilskudd",v.grants,10,85,12],["trust90","Innbyggernes tillit","Tillit (%)",v.trust,90,85,12],
+ ["land7","Kommunesammenslåing","Nye områder",v.land,7,100,16],["land15","Storregion","Nye områder",v.land,15,150,24],["elections3","Tre perioder med tillit","Vunne valg",v.elections,3,150,25],["surplus","Ansvarlig økonomi","Driftsoverskudd/mnd. (mill.)",Math.max(0,profit),12,80,12]
+ ];
+ return a;
+}

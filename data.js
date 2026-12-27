@@ -13,6 +13,7 @@ const TYPES={
  parking:{name:"Parkeringshus",icon:"P",color:"#8297a6",base:3,cost:220000,capacity:200,op:1,unit:"plasser"},
  park:{name:"Park",icon:"🌳",color:"#68a072",base:1,cost:10000,capacity:50,op:.3,unit:"besøkende"},
  energy:{name:"Energiselskap",icon:"⚡",color:"#d0b55f",base:18,cost:1000000,capacity:20,op:2,unit:"MW"},
+ sewer:{name:"Avløpsanlegg",icon:"≈",color:"#76aab0",base:12,cost:60000,capacity:300,op:2,unit:"kapasitetsenheter"},
  water:{name:"Vannverk",icon:"💧",color:"#70b1c4",base:20,cost:80000,capacity:500,op:3,unit:"kapasitetsenheter"},
  upper:{name:"Videregående skole",icon:"🎓",color:"#bd927b",base:120,cost:480000,capacity:550,op:0,unit:"elevplasser",county:true},
  terminal:{name:"Bussterminal",icon:"🚌",color:"#8ca2b9",base:15,cost:200000,capacity:100,op:0,unit:"avganger/dag",county:true}
@@ -21,7 +22,7 @@ const GRANTS=[
 ["Fritidsklubbløftet","Oppvekst",8,.25,"club"],["Inkludering av barn og unge","Oppvekst",3,.1,"club"],["Ferie- og fritidstilbud","Oppvekst",1.5,.1,"club"],["Utstyrssentral","Oppvekst",1,.15,"club"],["Ungdomsfestival","Kultur",1.2,.2,"culture"],["Bibliotekutvikling","Kultur",4,.25,"library"],["Kulturbygg","Kultur",18,.35,"culture"],["Nærmiljøanlegg","Idrett",3,.3,"sports"],["Idrettsanlegg","Idrett",25,.45,"sports"],["Svømmeanlegg","Idrett",40,.5,"sports"],["Byvekstavtale","Samferdsel",120,.35,"road"],["Gang- og sykkelveier","Samferdsel",22,.25,"road"],["Trafikksikkerhet","Samferdsel",8,.25,"road"],["Kollektivknutepunkt","Samferdsel",35,.35,"terminal"],["Fylkesveiforbindelse","Samferdsel",55,.3,"road"],["Skolerehabilitering","Skole",35,.3,"school"],["Ny skole","Skole",65,.4,"school"],["Læringsmiljø","Skole",5,.2,"secondary"],["Barnehagekapasitet","Oppvekst",14,.3,"kind"],["Omsorgsbygg","Helse",50,.4,"care"],["Folkehelse","Helse",4,.15,"park"],["Demensvennlig kommune","Helse",7,.25,"care"],["Grønt næringsliv","Næring",25,.4,"industry"],["Næringspark","Næring",18,.35,"industry"],["Sentrumsutvikling","Næring",15,.35,"commercial"],["Boligutvikling","Bolig",12,.25,"residential"],["Distriktsløftet","Distrikt",15,.3,"residential"],["Lokal energiproduksjon","Klima",32,.4,"energy"],["Energieffektivisering","Klima",12,.25,"school"],["Klimatilpasning","Klima",18,.3,"water"],["Grønne uteområder","Klima",5,.25,"park"],["Vann og avløp","Beredskap",30,.35,"water"],["Brannberedskap","Beredskap",12,.3,"fire"],["Digital infrastruktur","Distrikt",8,.25,"industry"],["Regionale samarbeidsprosjekter","Regionalt",10,.2,"terminal"],["Europeisk ungdomssamarbeid","Oppvekst",2,.15,"club"]
 ].map(([name,sector,amount,match,type],i)=>({id:i,name,sector,amount,match,type}));
 const MONTHS=["Januar","Februar","Mars","April","Mai","Juni","Juli","August","September","Oktober","November","Desember"];
-const W=72,H=54, OLDW=28,OLDH=22, OFFSET_X=22,OFFSET_Y=8, SECTOR=18;
+const W=162,H=126, OLDW=28,OLDH=22, OFFSET_X=22,OFFSET_Y=8, SECTOR=18;
 const TABS=[["map","▦","Kart"],["finance","◉","Økonomi"],["assets","▤","Eiendom"],["traffic","⇄","Samferdsel"],["grants","✦","Tilskudd"],["politics","⚑","Politikk"],["events","!","Saker"]];
 
 Object.assign(TYPES,{
@@ -78,3 +79,11 @@ const SECTORS=[
  ["Vestre dal","0:1"],["Solvik vest","1:1"],["Sentrum og havna","2:1"],["Ytre fjord","3:1"],
  ["Sørbygda","0:2"],["Sørmarka","1:2"],["Sørkysten","2:2"],["Skjærgården","3:2"]
 ].map(([name,id],i)=>({name,id,x:i%4,y:Math.floor(i/4),cost:8+((i*7)%7)+Math.floor(i/4)*2,price:16+(i%4)*5}));
+
+// The original twelve districts preserve their IDs; new districts expand east and south.
+for(let y=0;y<H/SECTOR;y++)for(let x=0;x<W/SECTOR;x++){
+ const id=x+":"+y;if(SECTORS.some(s=>s.id===id))continue;
+ const places=["Fjordvik","Bjørkeli","Sjøgløtt","Havnevik","Lindalen","Åsane","Skogheim","Bergvika","Vikstrand","Havlandet","Solstranda","Lyngmo","Grønnåsen","Langøya","Vestrevik","Storvika","Sørfjell"];
+ let name=places[(x*7+y*11)%places.length]+" "+["nord","øst","sør","vest"][(x+y)%4];
+ SECTORS.push({id,x,y,name,cost:6+(x+y)%5,price:14+(x+y)*2});
+}

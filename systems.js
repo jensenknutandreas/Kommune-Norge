@@ -5,7 +5,14 @@ function legacyValid(s){return s&&s.schema===1&&s.tiles?.length===OLDW*OLDH&&Arr
 function generateTile(x,y){
  const coast=46+Math.round(4*Math.sin((y-8)/8))+Math.round(2*Math.sin(y/3.7)), southern=48-Math.max(0,x-36)*.5;
  const islands=(Math.hypot((x-58)/6,(y-15)/8)<1)||(Math.hypot((x-62)/7,(y-34)/10)<1)||(Math.hypot((x-52)/4,(y-44)/5)<1);
- const water=(x>coast||y>southern)&&!islands;
+ let water=(x>coast||y>southern)&&!islands;
+ if(x>=72||y>=54){
+  const western=x<Math.max(12,43+8*Math.sin(y/12)-.07*(y-54));
+  const eastern=x>88+12*Math.sin(y/16)+5*Math.sin(y/4);
+  const southern=y>97+9*Math.sin(x/16)&&x<86+9*Math.sin(y/9);
+  const archipelago=[[76,36,10,12],[64,70,12,10],[84,79,8,9],[105,57,9,10],[59,95,9,7],[79,105,12,9],[149,14,9,9]];
+  water=!(western||eastern||southern||archipelago.some(([cx,cy,rx,ry])=>Math.hypot((x-cx)/rx,(y-cy)/ry)<1));
+ }
  const v=rand(x,y);
  return {terrain:water?"water":(Math.sin(x*.19+y*.13)+Math.sin(y*.22-x*.09)+v*.8>1.02?"forest":"grass"),road:null,zone:null,level:0,asset:null};
 }
@@ -32,19 +39,19 @@ function venueAppeal(a){const b=BUSINESS[a.type],c=businessConfig(a);if(!c?.open
  return Math.max(0,appeal)*(1+Math.min(.6,c.marketing*3));
 }
 function transitStats(r){
- const valid=r.path?.length>=2&&r.path.every(p=>tile(p.x,p.y)?.road&&tile(p.x,p.y).road!=="pedestrian")&&r.stops.length>=2;
+ const valid=r.path?.length>=2&&r.path.every(p=>roadUsable(p.x,p.y))&&r.stops.length>=2;
  if(!valid||!r.active)return {riders:0,revenue:0,cost:0,net:0,valid:false};
- let distance=r.path.length,cap=r.buses*46*Math.min(12,Math.floor(115/Math.max(5,distance)))*30;
+ let distance=r.path.length,cap=r.buses*46*Math.max(1,Math.min(12,Math.floor(115/Math.max(5,distance))))*30;
  let coverage=r.stops.length*380+distance*115, appeal=Math.exp(-r.fare/85)*(1+Math.min(1,r.frequency/10)),demand=state.pop*.027*coverage/1000*appeal;
- let riders=Math.round(Math.min(cap,demand)),revenue=riders*r.fare/1e6,cost=r.buses*.105+distance*.003*r.frequency/6;
- return {riders,revenue,cost,net:revenue-cost,valid:true};
+ demand*=1+Math.max(0,visitorBoost())*.75;demand=Math.max(0,demand-Math.min(demand*.72,railRelief(r)*.55));let riders=Math.round(Math.min(cap,demand)),revenue=riders*r.fare/1e6,cost=r.buses*.105+distance*.003*r.frequency/6;
+ return {riders,revenue,cost,net:revenue-cost,valid:true,cap,demand:Math.round(demand),unmet:Math.max(0,Math.round(demand-cap))};
 }
 function tourismForecast(){
  let month=state.month%12,season=[.65,.65,.75,.9,1.2,1.55,1.85,1.55,1.05,.82,.66,.82][month];
  let venues=state.assets.filter(a=>BUSINESS[a.type]),appeal=venues.reduce((n,a)=>n+venueAppeal(a),0);
  let beds=venues.filter(a=>["hotel","camping","marina"].includes(a.type)&&businessConfig(a).open).reduce((n,a)=>n+a.capacity,0);
- let buses=state.routes.reduce((n,r)=>n+transitStats(r).riders,0);
- let eff=state.effects.filter(e=>e.until>state.month).reduce((n,e)=>n+(e.tourism||0),0);
+ let buses=state.routes.reduce((n,r)=>n+transitStats(r).riders,0)+railTotals().riders;
+ let eff=visitorBoost();
  let visitors=Math.round(Math.max(0,(state.pop*.025+appeal*58+beds*7+Math.sqrt(buses)*14)*season*(.58+state.satisfaction/125)*(1+eff)));
  return {visitors,nights:Math.round(Math.min(visitors*1.22,beds*30*.84)),spend:visitors*650/1e6,appeal,beds,season};
 }
@@ -54,10 +61,10 @@ function venueForecast(a,tour=tourismForecast()){
  let appeal=venueAppeal(a),days=conf.days,cap=a.capacity*days*(a.type==="cinema"?conf.shows:a.type==="restaurant"?2.2:1);
  let tourismShare=["hotel","camping","marina"].includes(a.type)?.48:a.type==="museum"||a.type==="aquarium"||a.type==="amusement"?.16:.055;
  let base=["hotel","camping","marina"].includes(a.type)?state.pop*.005:state.pop*.022;
- let localDemand=(base+state.pop*appeal/15000)*(conf.days/30)*(conf.quality/80);
- let touristDemand=tour.visitors*tourismShare*(.45+appeal/65);
+ let loc=businessLocation(a);let localDemand=(base+state.pop*appeal/15000)*(conf.days/30)*(conf.quality/80)*loc.factor;
+ let touristDemand=tour.visitors*tourismShare*(.45+appeal/65)*loc.tourFactor;
  let priceFactor=Math.exp(-.65*(conf.price/Math.max(1,b.reference)-.85));let service=Math.min(1.15,q.staffing)*(q.quality/87);
- let demand=(localDemand+touristDemand)*priceFactor*service*(a.condition/100)*(programs?1:.1);
+ let demand=(localDemand+touristDemand)*Math.max(.25,1+districtModifier(a.x,a.y))*priceFactor*service*(a.condition/100)*(programs?1:.1);
  let visits=Math.round(clamp(demand,0,cap)),gross=visits*conf.price/1e6;
  let salary=o.staff*.047, fixed=Math.max(.035,q.supply*.42), cost=salary+Math.min(conf.marketing,Math.max(0,o.budget/12-salary-fixed))+fixed+visits*b.variable/1e6;
  if(a.type==="cinema"){let f=films(a);cost+=f.reduce((n,v)=>n+v.fee,0)+gross*f.reduce((n,v)=>n+v.share,0)/Math.max(1,f.length)}
@@ -68,11 +75,11 @@ function cityQuality(){
  let publicBuildings=state.assets.filter(a=>["school","secondary","kind","care","club","sports","library","fire"].includes(a.type)),condition=publicBuildings.reduce((n,a)=>n+opQuality(a),0)/Math.max(1,publicBuildings.length);
  condition=publicBuildings.length?condition:35;
  let employment=clamp(60+(state.tiles.filter(t=>t.zone==="commercial"||t.zone==="industry").length-state.progress.base.zones*.42)*.44+state.assets.filter(a=>BUSINESS[a.type]).length*3,15,94);
- let bus=state.routes.reduce((n,r)=>n+transitStats(r).riders,0),mobility=clamp(59+bus/Math.max(1,state.pop)*85-state.tolls.filter(a=>a.status==="active").reduce((n,a)=>n+a.rate,0)*.10,15,95);
+ let bus=state.routes.reduce((n,r)=>n+transitStats(r).riders,0),mobility=clamp(59+(bus+railTotals().riders)/Math.max(1,state.pop)*85-state.tolls.filter(a=>a.status==="active").reduce((n,a)=>n+a.rate,0)*.10,15,95);
  let taxPenalty=Math.max(0,state.tax-11.5)*4, debtPenalty=state.cash<0?12:0;
  let demandPressure=Math.max(0,state.pop/Math.max(100,state.progress.base.pop)-1)*17,capacityBonus=Math.min(25,Math.max(0,publicBuildings.length-state.progress.base.assets*.45)*2);let service=clamp(condition+capacityBonus-demandPressure,15,100);
- let score=clamp(state.satisfaction*.43+service*.25+employment*.19+mobility*.13-taxPenalty-debtPenalty,0,100);
- let reasons=[];if(state.satisfaction<54)reasons.push("lav tillit til kommunen");if(service<60)reasons.push("slitte eller mangelfulle tjenester");if(employment<55)reasons.push("for få arbeidsplasser");if(mobility<49)reasons.push("svak tilgjengelighet og høye transportkostnader");if(taxPenalty>6)reasons.push("høye skatter");if(debtPenalty)reasons.push("økonomiske problemer");
+ let utilities=utilityStatus(),utilityPenalty=utilities.pressure*22;let score=clamp(state.satisfaction*.43+service*.25+employment*.19+mobility*.13-taxPenalty-debtPenalty-utilityPenalty,0,100);
+ let reasons=[];if(state.satisfaction<54)reasons.push("lav tillit til kommunen");if(service<60)reasons.push("slitte eller mangelfulle tjenester");if(employment<55)reasons.push("for få arbeidsplasser");if(mobility<49)reasons.push("svak tilgjengelighet og høye transportkostnader");if(taxPenalty>6)reasons.push("høye skatter");if(debtPenalty)reasons.push("økonomiske problemer");if(utilities.pressure>.06)reasons.push("mangel på strøm, vann eller avløp");
  return {score,service,employment,mobility,reasons};
 }
 function recordMonth(b,grow){
@@ -87,7 +94,7 @@ function recordMonth(b,grow){
  for(const row of biz.rows){row.a.lastBusiness={month:state.month,visits:row.visits,gross:row.gross,cost:row.cost,net:row.net,tourists:row.tourists,fill:row.fill};}
  const transit=state.routes.map(r=>({r,...transitStats(r)}));for(const row of transit)row.r.last={riders:row.riders,revenue:row.revenue,cost:row.cost,net:row.net};
  state.effects=state.effects.filter(e=>e.until>state.month);
- if(Math.floor(state.month/3)!==state.progress.quarter){state.progress.quarter=Math.floor(state.month/3);state.progress.quarterClaimed=[];state.progress.quarterBase={road:state.tiles.filter(t=>t.road).length,zone:state.tiles.filter(t=>t.zone).length,asset:state.assets.length}}
+ if(Math.floor(state.month/3)!==state.progress.quarter){state.progress.quarter=Math.floor(state.month/3);state.progress.quarterClaimed=[];state.progress.quarterBase={road:state.tiles.filter(t=>t.road).length,zone:state.tiles.filter(t=>t.zone).length,asset:state.assets.length,routes:state.routes.filter(r=>transitStats(r).valid).length,stops:state.stops.length,cases:state.progress.serviceCases,grants:state.applications.filter(a=>a.status==="approved").length,pop:state.pop,land:state.progress.unlocked.length}}
 }
 function campaignMetrics(){const p=state.progress,biz=businessSummary(),q=cityQuality();return {
  roads:Math.max(0,state.tiles.filter(t=>t.road).length-p.base.roads),
@@ -114,10 +121,16 @@ function challenges(){
  ["win","Demokratiets prøve","Vunne valg",v.elections,1,100,14],
  ["tenure","Et tiår med utvikling","Måneder spilt",v.months,120,100,14]
  ];
- let p=state.progress;let quarterly=[
+ base.push(...extendedChallenges(v));let p=state.progress;let quarterly=[
  ["qroad","Kvartalsoppdrag: infrastruktur","Nye veiruter i perioden",state.tiles.filter(t=>t.road).length-p.quarterBase.road,5,25,4],
  ["qzone","Kvartalsoppdrag: arealplan","Nye regulerte ruter i perioden",state.tiles.filter(t=>t.zone).length-p.quarterBase.zone,8,25,4],
- ["qasset","Kvartalsoppdrag: investering","Nye bygninger i perioden",state.assets.length-p.quarterBase.asset,1,25,4]
+ ["qasset","Kvartalsoppdrag: investering","Nye bygninger i perioden",state.assets.length-p.quarterBase.asset,1,25,4],
+ ["qbus","Kvartalsoppdrag: kollektivløft","Nye aktive bussruter",v.routes-(p.quarterBase.routes??v.routes),1,30,5],
+ ["qstops","Kvartalsoppdrag: holdeplasser","Nye stopp",v.stops-(p.quarterBase.stops??v.stops),3,25,4],
+ ["qcases","Kvartalsoppdrag: kommunestyret","Nye behandlede saker",v.cases-(p.quarterBase.cases??v.cases),2,25,4],
+ ["qgrant","Kvartalsoppdrag: samarbeid","Nye tilskudd",v.grants-(p.quarterBase.grants??v.grants),1,30,5],
+ ["qpop","Kvartalsoppdrag: tilflytting","Netto vekst i innbyggere",state.pop-(p.quarterBase.pop??state.pop),250,30,5],
+ ["qland","Kvartalsoppdrag: ny bydel","Nye områder",p.unlocked.length-(p.quarterBase.land??p.unlocked.length),1,35,5]
  ];
  return [...base.map(a=>({id:a[0],title:a[1],unit:a[2],n:a[3],target:a[4],xp:a[5],coins:a[6],done:p.claimed.includes(a[0]),quarter:false})),...quarterly.map(a=>({id:a[0],title:a[1],unit:a[2],n:a[3],target:a[4],xp:a[5],coins:a[6],done:p.quarterClaimed.includes(a[0]),quarter:true}))];
 }
@@ -130,7 +143,7 @@ function landDialog(id){
  hook(()=>{if(unlockSector(id)){closeModal();selected=null;render()}else toast("Trenger flere bycoins, midler eller et tilstøtende område.")},$("#modalBody"));
 }
 function renderChallenges(){
- let p=state.progress,cs=challenges(),pct=p.xp%100;$("#main").innerHTML='<section class="panel"><div class="row"><div><h2>Nivå '+level()+'</h2><small>'+p.xp+' XP totalt</small></div><div class="coin-big">◈ '+p.coins+' bycoins</div></div><div class="bar"><i style="width:'+pct+'%"></i></div><p class="sub">'+(100-pct)+' XP til neste nivå. Vinn valg eller fullfør oppdrag for å tjene bycoins.</p></section><div class="section-heading" style="margin-top:14px"><h2>Utfordringer</h2></div><div class="stack">'+cs.filter(c=>!c.done).map(c=>'<article class="card"><div class="row"><h3>'+c.title+'</h3><span class="pill">'+(c.quarter?"Kvartal":"Milepæl")+'</span></div><p>'+c.unit+' · '+dec(Math.max(0,c.n))+' / '+dec(c.target)+'</p><div class="bar"><i style="width:'+clamp(c.n/c.target*100,0,100)+'%"></i></div><div class="row"><b>+'+c.xp+' XP · ◈ '+c.coins+'</b><button data-action="claim-'+c.id+'" class="primary" '+(c.n>=c.target?"":"disabled")+'>Hent belønning</button></div></article>').join("")+'</div><section class="panel" style="margin-top:14px"><h2>Utvid kommunen</h2><div class="sector-grid">'+SECTORS.map(q=>'<button data-action="land-'+q.id+'" '+' class="'+(p.unlocked.includes(q.id)?"owned":adjacentSector(q)?"":"locked")+'"><b>'+esc(state.districts[q.id]||q.name)+'</b><small>'+(p.unlocked.includes(q.id)?"Åpent område":"◈ "+q.cost+" · "+kr(q.price))+'</small></button>').join("")+'</div><p class="sub" style="margin-top:8px">Trykk på et låst område på selve kartet for å kjøpe det.</p></section>';
+ let p=state.progress,cs=challenges(),pct=p.xp%100;$("#main").innerHTML='<section class="panel"><div class="row"><div><h2>Nivå '+level()+'</h2><small>'+p.xp+' XP totalt</small></div><div class="coin-big">◈ '+p.coins+' bycoins</div></div><div class="bar"><i style="width:'+pct+'%"></i></div><p class="sub">'+(100-pct)+' XP til neste nivå. Vinn valg eller fullfør oppdrag for å tjene bycoins.</p></section><div class="section-heading" style="margin-top:14px"><h2>Utfordringer</h2></div><div class="stack">'+cs.filter(c=>!c.done).sort((a,b)=>(b.n>=b.target)-(a.n>=a.target)||Number(b.quarter)-Number(a.quarter)||b.n/b.target-a.n/a.target).map(c=>'<article class="card"><div class="row"><h3>'+c.title+'</h3><span class="pill">'+(c.quarter?"Kvartal":"Milepæl")+'</span></div><p>'+c.unit+' · '+dec(Math.max(0,c.n))+' / '+dec(c.target)+'</p><div class="bar"><i style="width:'+clamp(c.n/c.target*100,0,100)+'%"></i></div><div class="row"><b>+'+c.xp+' XP · ◈ '+c.coins+'</b><button data-action="claim-'+c.id+'" class="primary" '+(c.n>=c.target?"":"disabled")+'>Hent belønning</button></div></article>').join("")+'</div><section class="panel" style="margin-top:14px"><h2>Utvid kommunen</h2><div class="sector-grid">'+SECTORS.map(q=>'<button data-action="land-'+q.id+'" '+' class="'+(p.unlocked.includes(q.id)?"owned":adjacentSector(q)?"":"locked")+'"><b>'+esc(state.districts[q.id]||q.name)+'</b><small>'+(p.unlocked.includes(q.id)?"Åpent område":"◈ "+q.cost+" · "+kr(q.price))+'</small></button>').join("")+'</div><p class="sub" style="margin-top:8px">Trykk på et låst område på selve kartet for å kjøpe det.</p></section>';
  hook(v=>{if(v.startsWith("claim-"))claimChallenge(v.slice(6));else{let id=v.slice(5);if(state.progress.unlocked.includes(id))renameDistrict(id);else landDialog(id)}},$("#main"));
 }
 function newScenarioEvent(kind){
@@ -149,7 +162,7 @@ function newScenarioEvent(kind){
  sport:["Idrettsarrangement kan komme til byen","En arrangør vurderer kommunen som vert for en turnering. Tilreisende trenger overnatting, mat og transport.",[{label:"Søk om vertskap og gi full støtte",cost:5,trust:3,impact:.28},{label:"Tilby lokaler og begrenset støtte",cost:1.5,trust:1,impact:.12},{label:"Prioriter andre oppgaver",cost:0,trust:0,impact:0}]],
  budget:["Flertallet er uenig om budsjettet","Koalisjonen krever at du endrer prioriteringene. Et vedtak må framforhandles.",[{label:"Inngå et kompromiss om velferd",cost:4,trust:3,impact:0},{label:"Velg en nøktern løsning",cost:1,trust:0,impact:0},{label:"Stå fast på budsjettet",cost:0,trust:-4,impact:0}]],
  parking:["Handelsstanden protesterer mot parkeringspolitikken","Butikkeiere rapporterer at kundene velger andre handelssentre. De vil ha tiltak i sentrum.",[{label:"Prøv et gratis parkeringstilbud og sentrumskampanje",cost:2,trust:2,impact:.12},{label:"Bedre skilting og kollektivforbindelser",cost:1,trust:1,impact:.06},{label:"Behold dagens politikk",cost:0,trust:-3,impact:-.08}]],
- tourismDeal:["Reiselivet ønsker samarbeid","Hotellene og de lokale attraksjonene ønsker et felles kampanjesamarbeid.",[{label:"Opprett et destinasjonsselskap",cost:4,trust:2,impact:.32},{label:"Finansier felles markedsføring",cost:1.2,trust:1,impact:.12},{label:"La bedriftene organisere seg selv",cost:0,trust:0,impact:0}]],
+ tourismDeal:["Reiselivet ønsker samarbeid","Hotellene og de lokale attraksjonene ønsker et felles kampanjesamarbeid.",[{label:"Opprett et destinasjonsselskap",cost:4,trust:2,impact:.12},{label:"Finansier felles markedsføring",cost:1.2,trust:1,impact:.12},{label:"La bedriftene organisere seg selv",cost:0,trust:0,impact:0}]],
  closure:["Skoledebatt skaper konflikt","Foreldre protesterer mot et forslag om å endre skolekretsene. Befolkningsprognosen viser at kapasiteten må vurderes.",[{label:"Behold skolen og styrk tilbudet",cost:8,trust:4,impact:0},{label:"Utred ny skolekrets med medvirkning",cost:1,trust:1,impact:0},{label:"Gjennomfør rask omstilling",cost:0,trust:-5,impact:0}]]
  }[kind];
  if(!data)return false;state.events.unshift({id:state.nextId++,kind,title:data[0],text:data[1],options:data[2],month:state.month,resolved:false});return true;
@@ -158,18 +171,17 @@ function variedEvent(){
  const q=cityQuality(),candidates=["festival","employer","tourists","strike","flood","cut","developer","youth","exhibition","sport","budget","parking","tourismDeal","closure"];
  if(q.score<52)candidates.push("decline","protest","decline");
  if(state.satisfaction<58)candidates.push("protest","protest");
- if(state.month%7===0&&state.assets.some(a=>a.condition<60&&!state.events.some(e=>!e.resolved&&e.asset===a.id)))return assetMaintenanceEvent();
- let unused=candidates.filter(k=>!state.events.slice(0,10).some(e=>e.kind===k));let pool=unused.length?unused:candidates.filter(k=>!state.events.some(e=>!e.resolved&&e.kind===k));
- if(pool.length)newScenarioEvent(pool[Math.floor(rng()*pool.length)]);
+ if(utilityEvent()||busCapacityEvent())return;if(state.month%10===0&&regionalIssue())return;if(state.month%7===0&&state.assets.some(a=>a.owner==="municipal"&&a.condition<60&&!state.events.some(e=>!e.resolved&&e.asset===a.id)))return assetMaintenanceEvent();
+ let pool=candidates.filter(k=>cooldownEligible(k)&&scenarioEligible(k));if(pool.length)newScenarioEvent(pool[Math.floor(rng()*pool.length)]);
 }
-function resolveScenario(e,index){let o=e.options[index];if(!o||e.resolved||!spend(o.cost))return;state.satisfaction=clamp(state.satisfaction+o.trust,10,98);state.pop=Math.max(100,state.pop+(o.pop||0));if(o.impact)state.effects.push({name:e.title,tourism:o.impact,until:state.month+6});
+function resolveScenario(e,index){let o=e.options[index];if(!o||e.resolved||!spend(o.cost))return;state.satisfaction=clamp(state.satisfaction+o.trust,10,98);state.pop=Math.max(100,state.pop+(o.pop||0));if(o.impact)state.effects.push({name:e.title,tourism:o.impact,until:state.month+6});applyLinkedOption(e,o);
  if(e.kind==="protest"){let road=state.tiles.find(t=>t.road==="pedestrian");if(road)road.damage=o.cost>0?0:1}
  e.resolved=true;e.choice=o.label;e.cost=o.cost;state.progress.serviceCases++;log(e.title+": "+o.label+".");save();closeModal();render();toast("Vedtaket er gjennomført.");
 }
 function openBusiness(a){
- let config=businessConfig(a),d=BUSINESS[a.type],p=venueForecast(a),last=a.lastBusiness;
+ let config=businessConfig(a),d=BUSINESS[a.type],p=venueForecast(a),last=a.lastBusiness,loc=businessLocation(a);
  const cards=(items,kind)=>items.map(o=>'<div class="program-card"><div class="program-thumb" style="background:linear-gradient(145deg,'+(kind==="art"?o.colors.join(","):"#294952,#b28d76,#34445d")+')"><span>'+ (kind==="art"?"◈":"▶")+'</span></div><div><b>'+esc(o.name)+'</b><small>'+esc(kind==="art"?o.artist+" · "+o.genre:o.genre)+" · "+(kind==="art"?"Attraktivitet "+o.appeal:"Interesse "+o.appeal+" %")+'</small></div><span class="pill">'+(kind==="art"?config.collection.includes(o.id)?"Eies":kr(o.price):kr(o.fee)+"/mnd")+'</span></div>').join("");
- modal(a.name,'<div class="row"><span class="pill">'+TYPES[a.type].name+'</span><span class="pill '+(config.open?"good":"warn")+'">'+(config.open?"Åpent":"Stengt")+'</span></div><div class="business-stats"><div><small>Besøk / salg per måned</small><strong>'+fmt(p.visits)+'</strong></div><div><small>Turister</small><strong>'+fmt(p.tourists)+'</strong></div><div><small>Inntekter</small><strong>'+kr(p.gross)+'</strong></div><div><small>Drift</small><strong>'+kr(p.cost)+'</strong></div><div><small>Resultat</small><strong class="'+(p.net>=0?"good":"bad")+'">'+kr(p.net)+'</strong></div><div><small>Kapasitetsutnyttelse</small><strong>'+fmt(p.fill*100)+' %</strong></div></div><p class="sub">Prognose for nåværende innstillinger'+(last?". Forrige faktiske simulering: "+fmt(last.visits)+" besøk, "+kr(last.net)+" i resultat.":".")+'</p><div class="actions">'+button("Priser og drift","configure","primary")+button("Driftsregnskap og budsjett","ops")+button("Bygg og kapasitet","property")+(a.type==="museum"?button("Kunstsamling og utstilling","art"):a.type==="cinema"?button("Velg filmer","films"):"")+'</div>'+(a.type==="museum"?'<h3>Utstilt akkurat nå</h3>'+(works(a).length?cards(works(a),"art"):'<div class="notice">Ingen kunst utstilt. Velg verk for å tiltrekke besøkende.</div>'):a.type==="cinema"?'<h3>Kinoprogram</h3>'+cards(films(a),"film"):""));
+ modal(a.name,'<div class="row"><span class="pill">'+TYPES[a.type].name+'</span><span class="pill '+(config.open?"good":"warn")+'">'+(config.open?"Åpent":"Stengt")+'</span></div><div class="row"><span>Innbyggere i nærområdet</span><b>'+fmt(loc.population)+'</b></div><div class="row"><span>Konkurrerende tilbud</span><b>'+loc.competition+'</b></div><div class="row"><span>Busstilgang</span><b>'+(loc.linked?'Ja':'Nei')+'</b></div><div class="business-stats"><div><small>Besøk / salg per måned</small><strong>'+fmt(p.visits)+'</strong></div><div><small>Turister</small><strong>'+fmt(p.tourists)+'</strong></div><div><small>Inntekter</small><strong>'+kr(p.gross)+'</strong></div><div><small>Drift</small><strong>'+kr(p.cost)+'</strong></div><div><small>Resultat</small><strong class="'+(p.net>=0?"good":"bad")+'">'+kr(p.net)+'</strong></div><div><small>Kapasitetsutnyttelse</small><strong>'+fmt(p.fill*100)+' %</strong></div></div><p class="sub">Prognose for nåværende innstillinger'+(last?". Forrige faktiske simulering: "+fmt(last.visits)+" besøk, "+kr(last.net)+" i resultat.":".")+'</p><div class="actions">'+button("Priser og drift","configure","primary")+button("Driftsregnskap og budsjett","ops")+button("Bygg og kapasitet","property")+(a.type==="museum"?button("Kunstsamling og utstilling","art"):a.type==="cinema"?button("Velg filmer","films"):"")+'</div>'+(a.type==="museum"?'<h3>Utstilt akkurat nå</h3>'+(works(a).length?cards(works(a),"art"):'<div class="notice">Ingen kunst utstilt. Velg verk for å tiltrekke besøkende.</div>'):a.type==="cinema"?'<h3>Kinoprogram</h3>'+cards(films(a),"film"):""));
  hook(v=>{if(v==="ops"){opDetail(a);return}if(v==="property"){assetDetailStandard(a);return}if(v==="configure"){configureBusiness(a);return}if(v==="art"){selectArt(a);return}if(v==="films")selectFilms(a)},$("#modalBody"));
 }
 function configureBusiness(a){
@@ -192,16 +204,16 @@ function selectFilms(a){
 }
 function renderTourism(){
  let b=businessSummary(),t=b.tour,q=cityQuality(),last=state.tourism.last;
- $("#main").innerHTML='<div class="business-stats"><div><small>Turister / måned</small><strong>'+fmt(t.visitors)+'</strong></div><div><small>Hotell- og campingnetter</small><strong>'+fmt(t.nights)+'</strong></div><div><small>Lokalt turistforbruk</small><strong>'+kr(t.spend)+'</strong></div><div><small>Virksomheters omsetning</small><strong>'+kr(b.gross)+'</strong></div><div><small>Driftskostnader</small><strong>'+kr(b.cost)+'</strong></div><div><small>Driftsresultat</small><strong class="'+(b.net>=0?"good":"bad")+'">'+kr(b.net)+'</strong></div></div><p class="sub">Prognose for inneværende måned. Turistforbruk er et estimat for byen, ikke en egen inntekt i kommunebudsjettet.'+(last?" Forrige måned: "+fmt(last.visitors)+" turister.":"")+'</p><section class="panel"><div class="row"><h2>Virksomheter</h2>'+button("Bygg ny","new","primary")+'</div>'+(b.rows.map(v=>'<div class="grant-row"><div><h3>'+esc(v.a.name)+'</h3><p>'+fmt(v.visits)+' besøk/salg · '+fmt(v.tourists)+' turister</p><b class="'+(v.net>=0?"good":"bad")+'">'+kr(v.net)+'/mnd</b></div>'+button("Drift","biz-"+v.a.id)+'</div>').join("")||'<p class="sub">Etabler et museum, kino, hotell eller annen virksomhet fra byggemenyen.</p>')+'</section><section class="panel" style="margin-top:12px"><h2>Hvorfor folk velger kommunen</h2><div class="row"><span>Attraktivitet</span><b>'+fmt(q.score)+' / 100</b></div><div class="row"><span>Tjenester</span><b>'+fmt(q.service)+' / 100</b></div><div class="row"><span>Arbeidsplasser</span><b>'+fmt(q.employment)+' / 100</b></div><div class="row"><span>Mobilitet</span><b>'+fmt(q.mobility)+' / 100</b></div><div class="row"><span>Netto flytting sist måned</span><b class="'+(state.migration.last>=0?"good":"bad")+'">'+fmt(state.migration.last)+'</b></div>'+(state.migration.last<0?'<div class="notice">Nå flytter folk fra kommunen: '+esc(state.migration.reasons.join(", "))+'.</div>':'')+'</section>';
- hook(v=>{if(v==="new"){tab="map";showCategory("business")}else openBusiness(byId(+v.slice(4)))},$("#main"))
+ $("#main").innerHTML=festivalPanel()+partnershipPanel()+'<div class="business-stats"><div><small>Turister / måned</small><strong>'+fmt(t.visitors)+'</strong></div><div><small>Hotell- og campingnetter</small><strong>'+fmt(t.nights)+'</strong></div><div><small>Lokalt turistforbruk</small><strong>'+kr(t.spend)+'</strong></div><div><small>Virksomheters omsetning</small><strong>'+kr(b.gross)+'</strong></div><div><small>Driftskostnader</small><strong>'+kr(b.cost)+'</strong></div><div><small>Driftsresultat</small><strong class="'+(b.net>=0?"good":"bad")+'">'+kr(b.net)+'</strong></div></div><p class="sub">Prognose for inneværende måned. Turistforbruk er et estimat for byen, ikke en egen inntekt i kommunebudsjettet.'+(last?" Forrige måned: "+fmt(last.visitors)+" turister.":"")+'</p><section class="panel"><div class="row"><h2>Virksomheter</h2>'+button("Bygg ny","new","primary")+'</div>'+(b.rows.map(v=>'<div class="grant-row"><div><h3>'+esc(v.a.name)+'</h3><p>'+fmt(v.visits)+' besøk/salg · '+fmt(v.tourists)+' turister</p><b class="'+(v.net>=0?"good":"bad")+'">'+kr(v.net)+'/mnd</b></div>'+button("Drift","biz-"+v.a.id)+'</div>').join("")||'<p class="sub">Etabler et museum, kino, hotell eller annen virksomhet fra byggemenyen.</p>')+'</section><section class="panel" style="margin-top:12px"><h2>Hvorfor folk velger kommunen</h2><div class="row"><span>Attraktivitet</span><b>'+fmt(q.score)+' / 100</b></div><div class="row"><span>Tjenester</span><b>'+fmt(q.service)+' / 100</b></div><div class="row"><span>Arbeidsplasser</span><b>'+fmt(q.employment)+' / 100</b></div><div class="row"><span>Mobilitet</span><b>'+fmt(q.mobility)+' / 100</b></div><div class="row"><span>Netto flytting sist måned</span><b class="'+(state.migration.last>=0?"good":"bad")+'">'+fmt(state.migration.last)+'</b></div>'+(state.migration.last<0?'<div class="notice">Nå flytter folk fra kommunen: '+esc(state.migration.reasons.join(", "))+'.</div>':'')+'</section>';
+ hook(v=>{if(v.startsWith("partner-")){partnershipDialog(state.partnerships.find(c=>c.id===+v.slice(8)));return}if(v==="new"){tab="map";showCategory("business")}else openBusiness(byId(+v.slice(4)))},$("#main"))
 }
 let routeDraft=[];
-function roadUsable(x,y){return x>=0&&x<W&&y>=0&&y<H&&tile(x,y)?.road&&tile(x,y).road!=="pedestrian"&&isOpen(x,y)}
+function roadUsable(x,y){return x>=0&&x<W&&y>=0&&y<H&&tile(x,y)?.road&&tile(x,y).road!=="pedestrian"&&(!["ferry","bridge","tunnel"].includes(tile(x,y).road)||connectionAt(x,y)?.active)&&isOpen(x,y)}
 function pathBetween(a,b){let start=a.y*W+a.x,end=b.y*W+b.x,queue=[start],prev=new Map([[start,-1]]),i=0;for(;i<queue.length;i++){let k=queue[i];if(k===end)break;let x=k%W,y=Math.floor(k/W);for(let [nx,ny] of [[x-1,y],[x+1,y],[x,y-1],[x,y+1]]){let n=ny*W+nx;if(roadUsable(nx,ny)&&!prev.has(n)){prev.set(n,k);queue.push(n)}}}
  if(!prev.has(end))return null;let p=[];for(let k=end;k!==-1;k=prev.get(k))p.push({x:k%W,y:Math.floor(k/W)});return p.reverse()}
 function routePath(ids){let points=[];for(let i=1;i<ids.length;i++){let a=state.stops.find(s=>s.id===ids[i-1]),b=state.stops.find(s=>s.id===ids[i]);if(!a||!b)return null;let p=pathBetween(a,b);if(!p)return null;points.push(...(i===1?p:p.slice(1)))}return points}
 function stopAction(x,y){
- if(!roadUsable(x,y)){toast("Velg en vei som er åpen for buss.");return}
+ if(!roadUsable(x,y)||tile(x,y).terrain==="water"){toast("Velg en trafikkerbar vei på land.");return}
  let old=state.stops.find(s=>s.x===x&&s.y===y);if(old){modal(old.name,'<p>Busstopp · '+state.routes.filter(r=>r.stops.includes(old.id)).length+' ruter</p><div class="actions">'+button("Endre navn","rename")+button("Fjern stopp","remove","danger")+'</div>');hook(v=>{if(v==="remove"){if(state.routes.some(r=>r.stops.includes(old.id))){toast("Fjern holdeplassen fra rutene først.");return}state.stops=state.stops.filter(s=>s.id!==old.id);save();closeModal();render()}else form("Endre navn",field("Navn","name",old.name,"text"),"Lagre",f=>{old.name=String(f.get("name"));save();closeModal();render()})},$("#modalBody"));return}
  form("Ny holdeplass",field("Navn","name","Holdeplass "+(state.stops.length+1),"text")+'<p class="sub">Investering 0,12 mill. kr. Plasser deretter flere stopp før du oppretter en bussrute.</p>',"Bygg holdeplass",f=>{if(!spend(.12))return;state.stops.push({id:state.nextId++,x,y,name:String(f.get("name")).trim()});save();closeModal();render();toast("Holdeplassen er bygget.")});
 }
@@ -251,7 +263,7 @@ function transitRoadTree(origin){
 }
 function transitPlanCandidate(){
  const coverage=transitCoverage(),demand=new Map(),roads=[];
- for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(roadUsable(x,y)){
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(roadUsable(x,y)&&tile(x,y).terrain!=="water"){
   const weight=transitRoadDemand(x,y),covered=coverage.covered(x,y);
   if(weight>0){const p={x,y,k:y*W+x,weight,unserved:!covered};roads.push(p);demand.set(p.k,p);}
  }
@@ -274,7 +286,7 @@ function transitPlanCandidate(){
    const path=tree.path(endKey),points=[path[0]];
    // Place a stop every 3–5 road cells; favor existing stops or nearby destinations.
    for(let i=4;i<path.length-3;i+=4){
-    const choices=[i-1,i,i+1].filter(j=>j>0&&j<path.length-1&&Math.abs(path[j].x-points.at(-1).x)+Math.abs(path[j].y-points.at(-1).y)>=2);
+    const choices=[i-1,i,i+1].filter(j=>j>0&&j<path.length-1&&tile(path[j].x,path[j].y).terrain!=="water"&&Math.abs(path[j].x-points.at(-1).x)+Math.abs(path[j].y-points.at(-1).y)>=2);
     if(!choices.length)continue;
     choices.sort((a,b)=>{
      const rank=j=>{let k=path[j].y*W+path[j].x;return (existing.has(k)?4:0)+(demand.get(k)?.weight||0)+(demand.get(k)?.unserved?2:0)};
@@ -303,10 +315,10 @@ function planDelegatedTransit(force=false){
  const u=state.admin.units.traffic,t=transitPlanState(),set=(status,project=null)=>{t.lastCheck=state.month;t.status=status;t.project=project;return false;};
  if(!u.auto||!t.enabled)return set("Automatisk ruteplanlegging er slått av. Du styrer bussnettet manuelt.");
  if(u.priority==="savings")return set("Sparemandat: direktøren avventer nye bussinvesteringer.");
- if(t.lastBuilt===state.month)return false;
+
  if(!force&&t.lastCheck===state.month)return false;
  // Growth policy reviews monthly, balanced quarterly, with prompt evaluation for the first line.
- if(!force&&t.lastCheck!==null&&u.priority==="balanced"&&state.routes.some(r=>r.active&&transitStats(r).valid)&&state.month%3!==0)return false;
+ 
  const p=transitPlanCandidate();
  if(!p.route)return set(p.reason);
  const info={cost:p.cost,annualNet:p.forecast.net*12,stops:p.stops.length,newStops:p.newStops,buses:p.route.buses,passengers:p.forecast.riders};
@@ -334,11 +346,11 @@ function planDelegatedTransit(force=false){
 function transitDirectorStatus(){
  const u=state.admin.units.traffic,t=transitPlanState(),p=t.project;
  const status=!u.auto||!t.enabled?"Manuell styring":u.priority==="savings"?"Sparemandat – ingen nye ruter":t.status;
- return '<section class="panel"><h3>Direktørens kollektivplan</h3><p>'+esc(status)+'</p><div class="row"><span>Automatisk opprettede ruter</span><b>'+state.routes.filter(r=>r.managedBy==="traffic").length+'</b></div><div class="row"><span>Etatsramme igjen</span><b>'+kr(unitRemaining("traffic"))+'</b></div>'+(p?'<div class="row"><span>Siste prosjektkostnad</span><b>'+kr(p.cost)+'</b></div><div class="row"><span>Anslått driftsresultat/år</span><b>'+kr(p.annualNet)+'</b></div><div class="row"><span>Forventede passasjerer/mnd.</span><b>'+fmt(p.passengers)+'</b></div>':'')+(t.lastCheck!==null?'<p class="sub">Sist vurdert: '+date({month:t.lastCheck})+'.</p>':'')+'<p class="sub">Vekst: månedlig vurdering. Balansert: hver tredje måned (første vurdering skjer straks ved vedtak eller neste måned). Nye ruter krever både etatsramme og kommunalt handlingsrom.</p></section>';
+ return '<section class="panel"><h3>Direktørens kollektivplan</h3><p>'+esc(status)+'</p><div class="row"><span>Automatisk opprettede ruter</span><b>'+state.routes.filter(r=>r.managedBy==="traffic").length+'</b></div><div class="row"><span>Etatsramme igjen</span><b>'+kr(unitRemaining("traffic"))+'</b></div>'+(p?'<div class="row"><span>Siste prosjektkostnad</span><b>'+kr(p.cost)+'</b></div><div class="row"><span>Anslått driftsresultat/år</span><b>'+kr(p.annualNet)+'</b></div><div class="row"><span>Forventede passasjerer/mnd.</span><b>'+fmt(p.passengers)+'</b></div>':'')+(t.lastCheck!==null?'<p class="sub">Sist vurdert: '+date({month:t.lastCheck})+'.</p>':'')+'<p class="sub">Månedlige vurderinger. Antall nye linjer avhenger av mandat, behov og økonomi. Nye ruter krever både etatsramme og kommunalt handlingsrom.</p></section>';
 }
 
-function renderTransit(){let rows=state.routes.map(r=>({r,...transitStats(r)}));$("#main").innerHTML='<section class="panel"><div class="row"><h2>Kollektivtransport</h2>'+button("Ny holdeplass","stop","primary")+'</div><p>'+state.stops.length+' holdeplasser · '+state.routes.length+' bussruter</p><div class="actions">'+button("Tegn bussrute","route")+button("Vis kartet","map")+button("Direktør og mandat","director")+'</div></section>'+transitDirectorStatus()+'<div class="business-stats"><div><small>Passasjerer / mnd.</small><strong>'+fmt(rows.reduce((n,a)=>n+a.riders,0))+'</strong></div><div><small>Billettinntekter</small><strong>'+kr(rows.reduce((n,a)=>n+a.revenue,0))+'</strong></div><div><small>Drift</small><strong>'+kr(rows.reduce((n,a)=>n+a.cost,0))+'</strong></div></div><div class="stack">'+rows.map(a=>'<article class="card"><div class="row"><h3>'+esc(a.r.name)+(a.r.managedBy==="traffic"?' <small>· Direktør</small>':'')+'</h3><span class="pill '+(a.valid?"good":"warn")+'">'+(a.valid?"Aktiv":"Ikke trafikkerbar")+'</span></div><p>'+a.r.stops.length+' stopp · '+a.r.buses+' busser · '+a.r.fare+' kr</p><div class="row"><span>'+fmt(a.riders)+' passasjerer / mnd.</span><b>'+kr(a.net)+'</b></div><div class="actions">'+button("Rediger","edit-"+a.r.id)+button("Vis","show-"+a.r.id)+button("Fjern","del-"+a.r.id,"danger")+'</div></article>').join("")+'</div>';
- hook(v=>{if(v==="director"){directorDialog("traffic");return}if(v==="stop"){setTool("busstop");return}if(v==="route"){setTool("busroute");return}if(v==="map"){closePanel();return}let id=+v.split("-")[1],r=state.routes.find(x=>x.id===id);if(v.startsWith("edit"))routeForm(r,r.stops,r.path);else if(v.startsWith("show")){let p=r.path[0];if(p){pan={x:(W/2-p.x)*matrix.cell,y:(H/2-p.y)*matrix.cell};closePanel()}}else{modal("Fjern bussrute",'<p>Fjerne '+esc(r.name)+'? Bussene selges ikke automatisk.</p><div class="actions">'+button("Fjern ruten","yes","danger")+'</div>');hook(()=>{state.routes=state.routes.filter(x=>x.id!==id);save();closeModal();render()},$("#modalBody"))}},$("#main")); }
+function renderTransit(){let rows=state.routes.map(r=>({r,...transitStats(r)}));$("#main").innerHTML='<section class="panel"><div class="row"><h2>Kollektivtransport</h2>'+button("Ny holdeplass","stop","primary")+'</div><p>'+state.stops.length+' holdeplasser · '+state.routes.length+' bussruter</p><div class="actions">'+button("Tegn bussrute","route")+button("Vis kartet","map")+button("Direktør og mandat","director")+'</div></section>'+transportStatus()+transitDirectorStatus()+railPanel()+'<div class="business-stats"><div><small>Passasjerer / mnd.</small><strong>'+fmt(rows.reduce((n,a)=>n+a.riders,0))+'</strong></div><div><small>Billettinntekter</small><strong>'+kr(rows.reduce((n,a)=>n+a.revenue,0))+'</strong></div><div><small>Drift</small><strong>'+kr(rows.reduce((n,a)=>n+a.cost,0))+'</strong></div></div><div class="stack">'+rows.map(a=>'<article class="card"><div class="row"><h3>'+esc(a.r.name)+(a.r.managedBy==="traffic"?' <small>· Direktør</small>':'')+'</h3><span class="pill '+(a.valid?"good":"warn")+'">'+(a.valid?"Aktiv":"Ikke trafikkerbar")+'</span></div><p>'+a.r.stops.length+' stopp · '+a.r.buses+' busser · '+a.r.fare+' kr</p><div class="row"><span>'+fmt(a.riders)+' passasjerer / mnd.</span><b>'+kr(a.net)+'</b></div>'+(a.unmet>0?'<p class="notice">'+fmt(a.unmet)+' passasjerreiser uten plass · vurder flere busser</p>':'')+'<div class="actions">'+button("Rediger","edit-"+a.r.id)+button("Vis","show-"+a.r.id)+button("Fjern","del-"+a.r.id,"danger")+'</div></article>').join("")+'</div>';
+ hook(v=>{if(railAction(v))return;if(v==="director"){directorDialog("traffic");return}if(v==="stop"){setTool("busstop");return}if(v==="route"){setTool("busroute");return}if(v==="map"){closePanel();return}let id=+v.split("-")[1],r=state.routes.find(x=>x.id===id);if(v.startsWith("edit"))routeForm(r,r.stops,r.path);else if(v.startsWith("show")){let p=r.path[0];if(p){pan={x:(W/2-p.x)*matrix.cell,y:(H/2-p.y)*matrix.cell};closePanel()}}else{modal("Fjern bussrute",'<p>Fjerne '+esc(r.name)+'? Bussene selges ikke automatisk.</p><div class="actions">'+button("Fjern ruten","yes","danger")+'</div>');hook(()=>{state.routes=state.routes.filter(x=>x.id!==id);save();closeModal();render()},$("#modalBody"))}},$("#main")); }
 function drawTransit(c,rect,circle,cell){
  let paths=state.routes.filter(r=>r.active&&r.path?.length>1&&transitStats(r).valid).map(r=>({path:r.path,active:true,r}));if(routeDraft.length>1){let p=routePath(routeDraft);if(p)paths.push({path:p,active:false})}
  for(const line of paths){c.strokeStyle=line.active?"#329edacc":"#fff6a6e8";c.lineWidth=line.active?.075:.15;c.beginPath();line.path.forEach((p,i)=>i?c.lineTo(p.x+.5,p.y+.5):c.moveTo(p.x+.5,p.y+.5));c.stroke();
@@ -356,18 +368,19 @@ function addStarterBusinesses(s){
  for(let [type,name,cap] of list){let p=candidates.shift();if(!p)break;let a={id:s.nextId++,x:p.x,y:p.y,type,name,capacity:cap,condition:83,age:8,quality:"normal",owner:"municipal",maintenance:1};let t=s.tiles[p.y*W+p.x];t.asset=a.id;t.terrain="grass";let c=businessConfig(a);if(type==="museum"){c.collection=["a0","a1"];c.exhibit=["a0","a1"]}s.assets.push(a)}
 }
 function normalizeState(s){
- if(legacyValid(s))s=migrate(s);if(!s||s.schema!==2)return s;
+ if(legacyValid(s))s=migrate(s);if(!s||s.schema!==2)return s;expandMap(s);
  s.clock??={running:true,speed:1,lastTick:Date.now(),offline:true};
  s.difficulty??="normal";s.districts={...Object.fromEntries(SECTORS.map(q=>[q.id,q.name])),...(s.districts||{})};s.buildingApplications??=[];s.autoApprove??=true;s.nextApplication??=1;
  s.effects??=[];s.stops??=[];s.routes??=[];s.tourism??={history:[],last:null};s.migration??={last:0,quality:65,reasons:[],history:[]};
  for(const t of s.tiles)if(t.zone&&t.level>0&&t.private===undefined)t.private=true;
- if(!s.startersAdded){addStarterBusinesses(s);s.startersAdded=true}normalizeAdmin(s);normalizeFinance(s)
+ if(!s.startersAdded){addStarterBusinesses(s);s.startersAdded=true}normalizeAdmin(s);normalizeFinance(s);normalizeTownModel(s);
+ const qb=s.progress.quarterBase;qb.routes??=s.routes.filter(r=>r.active).length;qb.stops??=s.stops.length;qb.cases??=s.progress.serviceCases;qb.grants??=s.applications.filter(a=>a.status==="approved").length;qb.pop??=s.pop;qb.land??=s.progress.unlocked.length;
  return s;
 }
 function constructionPipeline(){
  // Development is driven by private applications, not instant population placement.
  for(const a of state.buildingApplications.filter(a=>a.status==="pending"&&a.due<=state.month)){if(state.autoApprove&&state.admin.units.planning.auto){let u=state.admin.units.planning;let approve=!(u.priority==="savings"&&a.rezoning);processApplication(a,approve,true);adminLog("planning",a.name+(approve?" automatisk godkjent.":" automatisk avslått."),0)}else{a.status="review";log("Byggesøknad venter på kommunens vedtak: "+a.name+".")}}
- let num=state.satisfaction>72?4:state.satisfaction>48?3:1;
+ let num=state.satisfaction>72?Math.min(14,4+Math.floor(state.pop/30000)):state.satisfaction>48?3:1;const shortage=utilityStatus().pressure;num=Math.max(0,Math.floor(num*(shortage>.35?.15:shortage>.12?.55:1)));
  const candidates=[];
  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
   let t=tile(x,y);if(!isOpen(x,y)||t.terrain==="water"||t.road||t.asset||t.level>=3||reservedAt(x,y)||state.buildingApplications.some(a=>["pending","review","approved"].includes(a.status)&&a.x===x&&a.y===y&&a.complete>state.month))continue;
@@ -406,59 +419,65 @@ function tickClock(){
  if(amount>1)toast("Kommunen har utviklet seg i "+amount+" måneder mens du var borte.");else if(state.migration.last<-10)toast("Nå flytter folk fra kommunen: "+fmt(-state.migration.last)+" netto siste måned.");else if(state.events.some(e=>!e.resolved&&e.month===state.month))toast("Ny sak til kommunestyret!");
 }
 function clockSettings(){
- form("Spilltid",selectField("Hastighet","speed",[["1","1× · 1 måned per minutt"],["2","2× · 1 måned per 30 sekunder"],["5","5× · 1 måned per 12 sekunder"]],String(state.clock.speed))+selectField("Vanskelighetsgrad","difficulty",[["relaxed","Avslappet økonomi"],["normal","Normal"],["difficult","Krevende økonomi"]],state.difficulty)+check("Simuler mens appen er lukket (maks 24 måneder per gjenåpning)","offline",state.clock.offline)+check("La tiden gå automatisk","running",state.clock.running),"Lagre",f=>{state.clock.speed=+f.get("speed");state.difficulty=String(f.get("difficulty"));state.clock.offline=f.has("offline");state.clock.running=f.has("running");state.clock.lastTick=Date.now();save();closeModal();render()})
+ form("Spilltid",selectField("Hastighet","speed",[["0.25","0,25× · 1 måned per 4 minutter"],["0.5","0,5× · 1 måned per 2 minutter"],["1","1× · 1 måned per minutt"],["2","2× · 1 måned per 30 sekunder"],["5","5× · 1 måned per 12 sekunder"]],String(state.clock.speed))+selectField("Vanskelighetsgrad","difficulty",[["relaxed","Avslappet økonomi"],["normal","Normal"],["difficult","Krevende økonomi"]],state.difficulty)+check("Simuler mens appen er lukket (maks 24 måneder per gjenåpning)","offline",state.clock.offline)+check("La tiden gå automatisk","running",state.clock.running),"Lagre",f=>{state.clock.speed=+f.get("speed");state.difficulty=String(f.get("difficulty"));state.clock.offline=f.has("offline");state.clock.running=f.has("running");state.clock.lastTick=Date.now();save();closeModal();render()})
 }
 const ADMIN_UNITS=[
  {id:"planning",name:"Plan og bygg",desc:"Byggesøknader, utbygging, næringsareal",budget:8},
  {id:"property",name:"Eiendom og drift",desc:"Skoler, bygg, reparasjon og vedlikehold",budget:22},
  {id:"culture",name:"Kultur og reiseliv",desc:"Kino, museum, festivaler og fritid",budget:12},
- {id:"traffic",name:"Samferdsel",desc:"Buss, parkering, infrastruktur og trafikk",budget:14},
+ {id:"traffic",name:"Samferdsel",desc:"Veier, kollektivnett, øyforbindelser og trafikk",budget:14},
+ {id:"utilities",name:"Vann, avløp og energi",desc:"Vannverk, avløpsanlegg og strømforsyning",budget:50},
  {id:"economy",name:"Økonomi og næring",desc:"Bedrifter, budsjett og økonomiske saker",budget:10},
  {id:"welfare",name:"Oppvekst og samfunn",desc:"Ungdom, folkehelse, tjenester og dialog",budget:15}
 ];
-function normalizeAdmin(s){s.admin??={year:Math.floor(s.month/12),units:Object.fromEntries(ADMIN_UNITS.map(u=>[u.id,{budget:u.budget,spent:0,auto:true,priority:"balanced",request:u.budget+3}])),history:[]};transitPlanState(s);return s.admin}
-function departmentFor(e){return ({protest:"welfare",decline:"welfare",employer:"economy",festival:"culture",tourists:"culture",strike:"traffic",flood:"traffic",cut:"economy",developer:"planning",youth:"welfare",exhibition:"culture",sport:"culture",budget:"economy",parking:"traffic",tourismDeal:"culture",closure:"welfare",condition:"property",fire:"property"})[e.kind]||"economy"}
+function normalizeAdmin(s){s.admin??={year:Math.floor(s.month/12),units:Object.fromEntries(ADMIN_UNITS.map(u=>[u.id,{budget:u.budget,spent:0,auto:true,priority:"balanced",request:u.budget+3}])),history:[]};for(let d of ADMIN_UNITS)s.admin.units[d.id]??={budget:d.budget,spent:0,auto:true,priority:"balanced",request:d.budget};transitPlanState(s);return s.admin}
+function departmentFor(e){return ({protest:"welfare",decline:"welfare",employer:"economy",festival:"culture",tourists:"culture",strike:"traffic",flood:"traffic",cut:"economy",developer:"planning",youth:"welfare",exhibition:"culture",sport:"culture",budget:"economy",parking:"traffic",tourismDeal:"culture",closure:"welfare",condition:"property",fire:"property",natureRoad:"traffic",utilityShortage:"utilities",busCapacity:"traffic",district:"planning"})[e.kind]||"economy"}
 function unitRemaining(id){let u=state.admin.units[id];return Math.max(0,u.budget-u.spent)}
 function unitSpend(id,n){if(n>unitRemaining(id)||!spend(n))return false;state.admin.units[id].spent+=n;return true}
 function adminLog(id,text,cost){state.admin.history.unshift({month:state.month,unit:id,text,cost});state.admin.history=state.admin.history.slice(0,80);log(ADMIN_UNITS.find(u=>u.id===id).name+": "+text)}
 function updateAdministration(){
- let a=state.admin,year=Math.floor(state.month/12);if(a.year!==year){a.year=year;for(let def of ADMIN_UNITS){let u=a.units[def.id];u.request=Math.round(Math.max(def.budget,u.spent*1.22+def.budget*.25));u.spent=0}log("Etatenes nye budsjettønsker er mottatt. Vedta rammene i Administrasjon.")}
+ let a=state.admin,year=Math.floor(state.month/12);for(let u of Object.values(a.units))if(u.priority==="temporary"&&state.month>=u.boostUntil){u.priority="balanced";delete u.boostUntil;log("Midlertidig ekspansjonsmandat er avsluttet.")}if(a.year!==year){a.year=year;for(let def of ADMIN_UNITS){let u=a.units[def.id];u.request=Math.round(Math.max(def.budget,u.spent*1.22+def.budget*.25));u.spent=0}log("Etatenes nye budsjettønsker er mottatt. Vedta rammene i Administrasjon.")}
  for(const e of state.events.filter(e=>!e.resolved&&state.month-e.month>=3)){
   let id=departmentFor(e),u=a.units[id];if(!u?.auto)continue;let limit=unitRemaining(id);
   if(e.options){let options=e.options.map((v,i)=>({...v,index:i})).filter(v=>v.cost<=limit&&v.cost<=state.cash);
-   if(!options.length)continue;options.sort((x,y)=>u.priority==="savings"?x.cost-y.cost:u.priority==="growth"?(y.impact||0)-(x.impact||0):(y.trust-y.cost*.15)-(x.trust-x.cost*.15));
-   let o=options[0];if(!unitSpend(id,o.cost))continue;state.satisfaction=clamp(state.satisfaction+o.trust,10,98);state.pop=Math.max(100,state.pop+(o.pop||0));if(o.impact)state.effects.push({name:e.title,tourism:o.impact,until:state.month+6});if(e.kind==="protest"){let t=state.tiles.find(t=>t.road==="pedestrian");if(t)t.damage=o.cost>0?0:1}e.resolved=true;e.choice=o.label+" (delegert)";e.cost=o.cost;state.progress.serviceCases++;adminLog(id,e.title+": "+o.label,o.cost)
+   if(!options.length)continue;options.sort((x,y)=>u.priority==="savings"?x.cost-y.cost:growthMandate(u)?(y.impact||0)-(x.impact||0):(y.trust-y.cost*.15)-(x.trust-x.cost*.15));
+   let o=options[0];if(!unitSpend(id,o.cost))continue;state.satisfaction=clamp(state.satisfaction+o.trust,10,98);state.pop=Math.max(100,state.pop+(o.pop||0));if(o.impact)state.effects.push({name:e.title,tourism:o.impact,until:state.month+6});applyLinkedOption(e,o);if(e.kind==="protest"){let t=state.tiles.find(t=>t.road==="pedestrian");if(t)t.damage=o.cost>0?0:1}e.resolved=true;e.choice=o.label+" (delegert)";e.cost=o.cost;state.progress.serviceCases++;adminLog(id,e.title+": "+o.label,o.cost)
   }else if(id==="property"){let b=byId(e.asset);if(!b)continue;let cost=buildCost(b.type,b.capacity,b.quality)*.12;if(cost<=limit&&unitSpend(id,cost)){b.condition=clamp(b.condition+20,0,100);e.resolved=true;e.choice="Reparasjon (delegert)";e.cost=cost;state.progress.serviceCases++;adminLog(id,b.name+" reparert.",cost)}}
  }
  // Proactive estate upkeep under the council's delegated discretionary annual envelope.
  if(state.month%4===0&&a.units.property.auto&&a.units.property.priority!=="savings"){let b=state.assets.filter(b=>b.owner==="municipal"&&b.condition<58).sort((x,y)=>x.condition-y.condition)[0];if(b){let cost=Math.max(.4,buildCost(b.type,b.capacity,b.quality)*.045);if(unitSpend("property",cost)){b.condition=clamp(b.condition+7,0,100);adminLog("property","Forebyggende vedlikehold på "+b.name,cost)}}}
- if(state.month%6===0&&a.units.culture.auto&&a.units.culture.priority==="growth"&&unitSpend("culture",.8)){state.effects.push({name:"Reiselivskampanje",tourism:.12,until:state.month+6});adminLog("culture","Gjennomført reiselivskampanje.",.8)}
- planDelegatedTransit();
+ if(state.month%6===0&&a.units.culture.auto&&growthMandate(a.units.culture)&&unitSpend("culture",.8)){state.effects.push({name:"Reiselivskampanje",tourism:.12,until:state.month+6});adminLog("culture","Gjennomført reiselivskampanje.",.8)}
+ updatePartnerships();
+ utilityDirector();
+ railDirector();
+ runTransport();
+ fleetExpansion();
+ agencyDevelopment();
  proactiveAgencyProjects();
 }
 function renderAdministration(){
  let a=state.admin;$("#main").innerHTML='<section class="panel"><h2>Administrasjon og etatsrammer</h2><p class="sub">Du vedtar årlige, disponible prosjekt- og tiltaksrammer. Ordinære tjenester ligger fortsatt i driftsbudsjettet. Enhetene bruker bare rammene når de faktisk iverksetter tiltak, og kan behandle saker som har ventet tre måneder.</p></section><div class="stack" style="margin-top:10px">'+ADMIN_UNITS.map(d=>{let u=a.units[d.id];return '<article class="card"><div class="row"><h3>'+d.name+'</h3><span class="pill '+(u.auto?"good":"warn")+'">'+(u.auto?"Delegert":"Manuell")+'</span></div><p>'+esc(DIRECTORS[d.id])+' · '+d.desc+'</p><div class="row"><span>Enhetens budsjettønske</span><b>'+kr(u.request)+'</b></div><div class="row"><span>Vedtatt årsramme</span><b>'+kr(u.budget)+'</b></div><div class="row"><span>Disponibelt</span><b>'+kr(unitRemaining(d.id))+'</b></div><div class="bar"><i style="width:'+clamp(u.budget?u.spent/u.budget*100:0,0,100)+'%"></i></div><div class="actions">'+button("Åpne direktør","dir-"+d.id)+button("Vedta ramme og mandat","u-"+d.id,"primary")+'</div></article>'}).join("")+'</div><section class="panel" style="margin-top:12px"><h2>Administrasjonens vedtak</h2>'+(a.history.map(l=>'<div class="history-item"><small>'+date({month:l.month})+' · '+ADMIN_UNITS.find(u=>u.id===l.unit)?.name+'</small><br>'+esc(l.text)+' · '+kr(l.cost)+'</div>').join("")||'<p class="sub">Enhetene vil rapportere her når de har fattet vedtak.</p>')+'</section>';
  hook(v=>{if(v.startsWith("dir-"))directorDialog(v.slice(4));else unitMandate(v.slice(2))},$("#main"));
 }
-const DIRECTORS={planning:"Sigrid Volden",property:"Eirik Skogheim",culture:"Mina Løberg",traffic:"Daniel Lunde",economy:"Henrik Bakke",welfare:"Amalie Nyvik"};
+const DIRECTORS={planning:"Sigrid Volden",property:"Eirik Skogheim",culture:"Mina Løberg",traffic:"Daniel Lunde",utilities:"Ingrid Åsheim",economy:"Henrik Bakke",welfare:"Amalie Nyvik"};
 function districtName(x,y){return state.districts?.[sectorId(x,y)]||SECTORS.find(s=>s.id===sectorId(x,y))?.name||"Solvik"}
 function autoBuildingName(x,y,type,id=null){const d=TYPES[type],prefix=districtName(x,y),name=prefix+" "+d.name.toLowerCase();return state.assets.some(a=>a.id!==id&&a.name===name)?name+" "+(state.assets.filter(a=>a.id!==id&&a.name.startsWith(name)).length+1):name}
 function renameDistrict(id){let sector=SECTORS.find(s=>s.id===id);if(!sector)return;form("Endre bydelsnavn",field("Bydelsnavn","name",state.districts[id]||sector.name,"text")+check("Oppdater navn på kommunale bygg og private prosjekter i området","auto",true),"Lagre bydelsnavn",f=>{let name=String(f.get("name")).trim();if(!name){toast("Skriv inn et navn.");return}state.districts[id]=name;if(f.has("auto")){for(const a of state.assets.filter(a=>sectorId(a.x,a.y)===id))a.name=autoBuildingName(a.x,a.y,a.type,a.id);for(const p of state.buildingApplications.filter(p=>sectorId(p.x,p.y)===id)){let label={residential:"boligprosjekt",commercial:"næringsbygg",industry:"industribygg"}[p.type];p.name=name+" "+label+" "+p.id;let t=tile(p.x,p.y);if(t.private)t.privateName=p.name}}save();closeModal();render();toast("Bydelen og valgte bygg er omdøpt.")})}
 function directorDialog(id){
  const def=ADMIN_UNITS.find(d=>d.id===id),u=state.admin.units[id];
- modal(DIRECTORS[id],'<span class="pill">Fiktiv kommunaldirektør · '+def.name+'</span><p>'+def.desc+'</p><div class="row"><span>Budsjettønske i år</span><b>'+kr(u.request)+'</b></div><div class="row"><span>Vedtatt ramme</span><b>'+kr(u.budget)+'</b></div><div class="row"><span>Brukt hittil</span><b>'+kr(u.spent)+'</b></div><div class="row"><span>Gjenstående</span><b>'+kr(unitRemaining(id))+'</b></div><div class="row"><span>Mandat</span><b>'+({balanced:"Balansert",growth:"Vekst",savings:"Sparing"}[u.priority])+'</b></div><div class="actions">'+button("Endre budsjett og mandat","edit","primary")+(id==="traffic"?button("Vurder ny bussrute nå","plan-bus"):'')+'</div>'+(id==="traffic"?transitDirectorStatus():'')+'<h3>Virksomheter under direktøren</h3><div class="row"><span>Årsverk i virksomhetene</span><b>'+dec(state.assets.filter(a=>a.owner==="municipal"&&opDirector(a)===id).reduce((n,a)=>n+assetOps(a).staff,0))+'</b></div><div class="row"><span>Samlet årlig driftsramme</span><b>'+money(state.assets.filter(a=>a.owner==="municipal"&&opDirector(a)===id).reduce((n,a)=>n+assetOps(a).budget,0))+'</b></div>'+state.assets.filter(a=>a.owner==="municipal"&&opDirector(a)===id).map(a=>'<div class="grant-row"><div><b>'+esc(a.name)+'</b><p>'+dec(assetOps(a).staff)+' årsverk · '+money(assetOps(a).budget)+' / år</p></div>'+button("Åpne","ops-"+a.id)+'</div>').join("")+'<h3>Siste vedtak</h3>'+(state.admin.history.filter(v=>v.unit===id).slice(0,8).map(l=>'<div class="history-item"><small>'+date({month:l.month})+'</small><br>'+esc(l.text)+' · '+kr(l.cost)+'</div>').join("")||'<p class="sub">Ingen tiltak registrert ennå.</p>'));
- hook(v=>{if(v==="plan-bus"){planDelegatedTransit(true);save();directorDialog(id);render();return}if(v.startsWith("ops-"))opDetail(byId(+v.slice(4)));else unitMandate(id)},$("#modalBody"))
+ modal(DIRECTORS[id],'<span class="pill">Fiktiv kommunaldirektør · '+def.name+'</span><p>'+def.desc+'</p><div class="row"><span>Budsjettønske i år</span><b>'+kr(u.request)+'</b></div><div class="row"><span>Vedtatt ramme</span><b>'+kr(u.budget)+'</b></div><div class="row"><span>Brukt hittil</span><b>'+kr(u.spent)+'</b></div><div class="row"><span>Gjenstående</span><b>'+kr(unitRemaining(id))+'</b></div><div class="row"><span>Mandat</span><b>'+({balanced:"Balansert",growth:"Vekst",extreme:"Ekstrem ekspansjon",temporary:"Midlertidig ekspansjon",savings:"Sparing"}[u.priority])+'</b></div><div class="actions">'+button("Endre budsjett og mandat","edit","primary")+(id==="traffic"?button("Start utbyggingsvurdering nå","plan-bus"):'')+'</div>'+(id==="traffic"?transportStatus()+transitDirectorStatus():id==="utilities"?utilityPanel():'')+'<h3>Virksomheter under direktøren</h3><div class="row"><span>Årsverk i virksomhetene</span><b>'+dec(state.assets.filter(a=>a.owner==="municipal"&&opDirector(a)===id).reduce((n,a)=>n+assetOps(a).staff,0))+'</b></div><div class="row"><span>Samlet årlig driftsramme</span><b>'+money(state.assets.filter(a=>a.owner==="municipal"&&opDirector(a)===id).reduce((n,a)=>n+assetOps(a).budget,0))+'</b></div>'+state.assets.filter(a=>a.owner==="municipal"&&opDirector(a)===id).map(a=>'<div class="grant-row"><div><b>'+esc(a.name)+'</b><p>'+dec(assetOps(a).staff)+' årsverk · '+money(assetOps(a).budget)+' / år</p></div>'+button("Åpne","ops-"+a.id)+'</div>').join("")+'<h3>Siste vedtak</h3>'+(state.admin.history.filter(v=>v.unit===id).slice(0,8).map(l=>'<div class="history-item"><small>'+date({month:l.month})+'</small><br>'+esc(l.text)+' · '+kr(l.cost)+'</div>').join("")||'<p class="sub">Ingen tiltak registrert ennå.</p>'));
+ hook(v=>{if(v==="plan-bus"){runTransport(true);save();directorDialog(id);render();return}if(v.startsWith("ops-"))opDetail(byId(+v.slice(4)));else unitMandate(id)},$("#modalBody"))
 }
-function unitMandate(id){let d=ADMIN_UNITS.find(a=>a.id===id),u=state.admin.units[id];form("Mandat: "+d.name,field("Årlig ramme (mill. kr)","budget",u.budget,"number",0,2000,.5)+selectField("Prioritering","priority",[["balanced","Balansert: tjenester og økonomi"],["growth","Utvikling og vekst"],["savings","Sparing og streng kostnadskontroll"]],u.priority)+check("Delegert myndighet ved frist og egne tiltak","auto",u.auto)+(id==="planning"?'<p class="sub">Plan og bygg godkjenner ved frist. Sparemandat avslår ny arealbruk uten eksisterende regulering.</p>':"")+(id==="traffic"?check("Planlegg og bygg busstopp og bussruter automatisk","autoBus",transitPlanState().enabled)+'<p class="sub">Direktøren vurderer nye ruter ved vedtak, deretter månedlig (vekst) eller kvartalsvis (balansert). Sparemandat stopper nye bussinvesteringer. Bussdriften trekkes fra ordinært driftsbudsjett.</p>':""),"Vedta",f=>{u.budget=+f.get("budget");u.priority=String(f.get("priority"));u.auto=f.has("auto");if(id==="planning")state.autoApprove=u.auto;let built=false;if(id==="traffic"){transitPlanState().enabled=f.has("autoBus");built=planDelegatedTransit(true)}save();closeModal();render();toast(built?"Mandat vedtatt. "+transitPlanState().status:"Rammen og mandatet er vedtatt.")})}
+function unitMandate(id){let d=ADMIN_UNITS.find(a=>a.id===id),u=state.admin.units[id];form("Mandat: "+d.name,field("Årlig ramme (mill. kr)","budget",u.budget,"number",0,10000,.5)+selectField("Prioritering","priority",[["balanced","Balansert: tjenester og økonomi"],["growth","Utvikling og vekst"],["extreme","Ekstrem ekspansjon"],["temporary","Midlertidig høy ekspansjon (6 mnd.)"],["savings","Sparing og streng kostnadskontroll"]],u.priority)+check("Delegert myndighet ved frist og egne tiltak","auto",u.auto)+(id==="planning"?'<p class="sub">Plan og bygg godkjenner ved frist. Sparemandat avslår ny arealbruk uten eksisterende regulering.</p>':"")+(id==="traffic"?check("Planlegg og bygg busstopp og bussruter automatisk","autoBus",transitPlanState().enabled)+check("Bygg lokale veier automatisk","autoRoads",infraState().roadAuto)+check("Velg øyforbindelser automatisk","autoIslands",infraState().connectionAuto)+check("Tillat kapasitetsøkning også på mine manuelle bussruter","autoFleet",!!infraState().autoFleet)+check("Tillat automatisk trikk- og togprosjekter ved høyt budsjett","autoRail",railState().auto)+'<p class="sub">Direktøren vurderer behov ved vedtak og hver spillmåned. Ekstrem ekspansjon tillater flere prosjekter per måned. Kommunens frie handlingsrom og etatsrammen begrenser tiltak.</p>':""),"Vedta",f=>{u.budget=+f.get("budget");u.priority=String(f.get("priority"));if(u.priority==="temporary")u.boostUntil=state.month+6;else delete u.boostUntil;u.auto=f.has("auto");if(id==="planning")state.autoApprove=u.auto;let built=false;if(id==="traffic"){transitPlanState().enabled=f.has("autoBus");infraState().roadAuto=f.has("autoRoads");infraState().connectionAuto=f.has("autoIslands");infraState().autoFleet=f.has("autoFleet");railState().auto=f.has("autoRail");built=runTransport(true);fleetExpansion()}if(id==="utilities")built=utilityDirector(true);save();closeModal();render();toast(built?"Mandat vedtatt. Nye tiltak gjennomført.":"Rammen og mandatet er vedtatt.")})}
 function proactiveAgencyProjects(){
  if(state.month%3!==0)return;
- const types={property:["park","library","kind"],culture:["club","restaurant","museum","cinema"],welfare:["club","kind","sports"],economy:["market","restaurant","energy"]};
+ const types={property:["park"]};
  for(const [id,choices] of Object.entries(types)){
-  let u=state.admin.units[id];if(!u.auto||u.priority!=="growth"||state.satisfaction<25)continue;
-  let type=choices.filter(t=>state.assets.filter(a=>a.type===t).length<3).find(t=>buildCost(t,Math.round(TYPES[t].capacity*.65))<=unitRemaining(id));if(!type)continue;
+  let u=state.admin.units[id];if(!u.auto||!growthMandate(u)||state.satisfaction<25)continue;
+  let type=choices.filter(t=>state.assets.filter(a=>a.type===t).length+municipalProjects().filter(p=>p.status==="building"&&p.asset.type===t).length<3).find(t=>buildCost(t,Math.round(TYPES[t].capacity*.65))<=unitRemaining(id));if(!type)continue;
   let d=TYPES[type],capacity=Math.max(10,Math.round(d.capacity*.65)),cost=buildCost(type,capacity);if(state.cash<cost||unitRemaining(id)<cost)continue;
   let candidates=[];for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){let t=tile(x,y);if(!isOpen(x,y)||t.terrain==="water"||t.asset||t.road||t.zone||reservedAt(x,y)||state.buildingApplications.some(a=>a.x===x&&a.y===y&&["pending","review","approved"].includes(a.status)))continue;if([[x-1,y],[x+1,y],[x,y-1],[x,y+1]].some(([a,b])=>tile(a,b).road))candidates.push({x,y})}
-  if(!candidates.length)continue;let p=candidates[Math.floor(rng()*candidates.length)];if(!unitSpend(id,cost))continue;let name=autoBuildingName(p.x,p.y,type),a={id:state.nextId++,x:p.x,y:p.y,type,name,autoName:true,capacity,owner:"municipal",condition:100,age:0,maintenance:1,quality:"normal",rate:28,occupancy:65};state.assets.push(a);let t=tile(p.x,p.y);t.asset=a.id;t.terrain="grass";state.satisfaction=clamp(state.satisfaction+.4,0,98);adminLog(id,DIRECTORS[id]+" åpnet "+name,cost);
+  if(!candidates.length)continue;let p=candidates[Math.floor(rng()*candidates.length)];if(!unitSpend(id,cost))continue;let name=autoBuildingName(p.x,p.y,type),a={id:state.nextId++,x:p.x,y:p.y,type,name,autoName:true,capacity,owner:"municipal",condition:100,age:0,maintenance:1,quality:"normal",rate:28,occupancy:65};queuePublicAsset(a,cost,id);adminLog(id,DIRECTORS[id]+" startet bygging av "+name,cost);
  }
 }
 function seedIntro(){if(!state.storySeeded){state.storySeeded=true;newScenarioEvent("festival");newScenarioEvent("developer");}}
