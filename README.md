@@ -1,13 +1,21 @@
-# Kommune-Norge v0.3 – levende kommune
+# Kommune-Norge v0.4 – drift, bemanning og økonomisk styring
 En original, fiktiv norsk kommune- og bybyggingssimulator. Ingen reklame, ingen kjøp i appen, ingen ekstern database.
 
-## Oppdatering fra 0.1 eller 0.2
+## Oppdatering fra 0.1, 0.2 eller 0.3
 1. Åpne eksisterende spill, velg ☰ > Eksporter lagring på enheten du spiller på.
-2. Pakk ut ZIP-en og last opp **alle 10 filene inni** til roten av det samme GitHub-prosjektet. Ikke opprett et nytt prosjekt eller endre nettadresse.
+2. Pakk ut ZIP-en og last opp **alle 11 filene inni** til roten av det samme GitHub-prosjektet. Ikke opprett et nytt prosjekt eller endre nettadresse.
 3. Commit changes. Vent til GitHub Pages har publisert.
 4. Åpne nettappen mens du er på nett. Lukk og åpne igjen ved behov hvis den gamle versjonen fortsatt er cachet.
-5. Gamle lagringer migreres til nytt 72 × 54-kart. Bevarer kommune, økonomi, dato, bygg, veier, soner, bommer, parkering og historikk. Gamle kartkoordinater justeres til større kart; noen startvirksomheter kan legges til ledige tomter i etablerte kommuner.
+5. v0.3-lagringer beholdes på samme kart og får driftsregnskap og årsrammer. Gamle v0.1/v0.2-lagringer migreres til 72 × 54-kart. Bevarer kommune, økonomi, dato, bygg, veier, soner, bommer, parkering og historikk. Gamle kartkoordinater justeres til større kart; noen startvirksomheter kan legges til ledige tomter i etablerte kommuner.
 6. **Ikke slett nettstedsdata**. Importer sikkerhetskopi via ☰ hvis nødvendig. Import erstatter aktivt spill.
+
+## Nytt i 0.4
+- Trykk et kommunalt bygg på kartet og Åpne drift og eiendom. Se inntekter, kostnader, årsverk, lønn, andre utgifter, vedtatt årsbudsjett, tjenestekvalitet og siste måned.
+- Hver virksomhet har et direktørforslag. Vedta selv, godta anbefalingen eller delegér neste års driftsbudsjett og bemanning. Manuell bemanning og budsjett påvirker både kostnader og kvalitet, og kvalitet påvirker attraktivitet og besøk. Lønn er en bindende utgift også ved lavt budsjett.
+- Kommune > Administrasjon > Åpne direktør viser virksomhetene, samlede årsverk og driftsrammer. Prosjekt- og tiltaksrammene er separate fra ordinære driftsutgifter.
+- Økonomi viser kasse, skjermet driftsreserve, investerings- og tiltaksramme, brukt ramme og disponible midler. Lån er begrenset av inntektsbasert gjeldstak og gir renter og avdrag. Tilskudd og godkjente investeringslån kan øke årsrammen. En begrenset ubrukt ordinær ramme kan overføres til neste år.
+- Den tidligere kassebeholdningen fjernes ikke. Driften er strammere, og ordinær drift kan gi underskudd.
+- Fylkeskommunale bygg har innsyn, men ikke kommunal styring. Øvrige tjenester uten individuelt bygg er fortsatt samleposter. Alle regnskap er forenklede spillberegninger.
 
 ## Spill
 - Kartet er hovedskjerm. Dra for å flytte, knip for å zoome, og velg verktøy. Dra ut veier og områder.
