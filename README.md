@@ -1,11 +1,17 @@
-# Kommune-Norge v0.5 – levende kommune
+# Kommune-Norge v0.5.1 – bedre byplanlegging
 Original norsk kommune- og bybyggingssimulator, tilpasset mobil. Ingen reklame, kjøp i appen eller ekstern database. Alle beløp, innbyggerbehov og driftsresultater er simulerte.
 
 ## Oppdatering
 1. Åpne det eksisterende spillet og velg ☰ > Eksporter lagring på enheten du spiller på. Behold JSON-filen som sikkerhetskopi.
 2. Pakk ut ZIP-en og last opp alle 12 filene til roten av det samme GitHub-prosjektet. Commit changes og vent til GitHub Pages er ferdig.
-3. Åpne spillet mens du er på nett. Lukk det og åpne igjen hvis gammel versjon vises. Månedslinjen øverst skal vise v0.5.
+3. Åpne spillet mens du er på nett. Lukk det og åpne igjen hvis gammel versjon vises. Månedslinjen øverst skal vise v0.5.1.
 4. Ikke slett appen eller nettstedsdata. Samme lagringsnøkler og samme nettadresse brukes. v0.3/v0.4/v0.4.1-lagringer på 72 × 54 kart migreres til 162 × 126 uten flytting av eksisterende koordinater, og gamle v0.1/v0.2-lagringer støttes også. Import av sikkerhetskopi erstatter aktiv lagring.
+
+## Nytt i v0.5.1
+- Veidirektøren vurderer etterspørsel og ledig byggeareal per bydel. Nye gater bygges som sammenhengende strekk og får minst to tomter mellom parallelle veier. Ekstrem ekspansjon gir ikke fritak for avstands- og tetthetsregler.
+- Kommune > Samferdsel > Veinett og bystruktur: velg en prioritert utbyggingsbydel, eller automatisk etter lokalt behov.
+- Velg Foreslå opprydding, velg bydel, gjennomgå kartet (oransje veier foreslås fjernet), og godkjenn kun hvis du liker planen. Riving og tilbakeføring koster 0,3 mill. kr per veirute.
+- Bevarer eksisterende nettets forbindelser, direkte adkomst til bygg og regulerte tomter, holdeplasser, parkering, bom, bane, øyforbindelser og manuelle bussruter. Valgfritt kan automatiske busslinjer legges om med samme stopp dersom omveien er moderat. Ingen riving ved oppdateringen. Opprydding foreslår kun eldre veier registrert med byggeår av automatiseringen; ikke alle tette veier kan fjernes trygt.
 
 ## Nytt i v0.5
 - Kartet er 162 × 126 = 20 412 ruter (5,25 ganger det gamle kartet på 72 × 54), 63 områder å låse opp. Eksisterende områder beholdes.

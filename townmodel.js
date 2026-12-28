@@ -75,7 +75,7 @@ function buildConnection(type,plan,automatic=false,name=null){
  if(automatic?!unitSpend("traffic",cost):!spend(cost))return false;
  const forest=roads.filter(k=>state.tiles[k].terrain==="forest"&&!state.tiles[k].road).length;
  const id=state.nextId++,a=point(plan.a),b=point(plan.b),c={id,type,name:name||CONNECTION_NAMES[type]+" · "+districtName(a.x,a.y)+" – "+districtName(b.x,b.y),a,b,water:plan.water.map(point),cost,active:false,building:true,due:state.month+(type==="ferry"?2:type==="bridge"?Math.max(5,waterLength(plan)*2):Math.max(9,waterLength(plan)*3)),fare:type==="ferry"?35:0,frequency:2,managed:automatic,month:state.month};
- for(let k of roads)if(!state.tiles[k].road){let t=state.tiles[k];t.road="municipal";t.terrain="grass";t.zone=null;t.level=0;t.private=false;t.roadBuilt=state.month}
+ for(let k of roads)if(!state.tiles[k].road){let t=state.tiles[k];t.road="municipal";t.terrain="grass";t.zone=null;t.level=0;t.private=false;t.roadBuilt=state.month;t.roadOrigin="connection"}
  for(let k of plan.water){let t=state.tiles[k];t.road=type;t.connection=id}
  state.connections.push(c);recordInfrastructure("connection",c.name,cost,roads.filter(k=>state.tiles[k].roadBuilt===state.month).length,forest,b);
  if(automatic)adminLog("traffic",c.name+" under bygging, åpner "+date({month:c.due}),cost);else log(c.name+" under bygging.");
@@ -123,28 +123,73 @@ function findIslandPlan(){
  }
  return best||{reason:"Øybehov oppdaget, men ingen forbindelse passer terrenget og de disponible rammene."};
 }
+// Plan whole streets, not maximum numbers of road squares. Local demand is
+// evaluated independently for each district, and tightly spaced parallel roads
+// are forbidden even under an expansion mandate.
+function streetPlanningContext(growth,extreme){
+ const open=new Set(state.progress.unlocked),existing=new Set(),adjacent=new Set(),vacant=new Set(),districts=new Map();
+ const blocked=new Set(state.buildingApplications.filter(a=>["pending","review","approved"].includes(a.status)).map(cellKey));
+ for(let k=0;k<W*H;k++){
+  let p=point(k),t=state.tiles[k],id=sectorId(p.x,p.y);if(!open.has(id)||t.terrain==="water")continue;
+  let d=districts.get(id);if(!d)districts.set(id,d={land:0,roads:0,developed:0,frontage:0});d.land++;
+  if(roadUsable(p.x,p.y)){existing.add(k);d.roads++;for(let n of neighbors(k))adjacent.add(n)}
+  else if(t.zone||t.asset)d.developed+=t.asset?2:1;
+  else if(!t.road&&!blocked.has(k)&&!reservedAt(p.x,p.y))vacant.add(k);
+ }
+ for(let k of adjacent)if(vacant.has(k)){let p=point(k);districts.get(sectorId(p.x,p.y)).frontage++}
+ for(let d of districts.values()){
+  // Build extra serviced plots only as the local supply is taken into use.
+  d.target=Math.min(Math.max(4,Math.floor(d.land*.19)),(extreme?14:growth?9:5)+Math.min(22,Math.floor(d.developed*.24)));
+  d.deficit=Math.max(0,d.target-d.frontage);
+ }
+ return {existing,adjacent,vacant,districts};
+}
+function offsetCell(k,dx,dy){const p=point(k),x=p.x+dx,y=p.y+dy;return x>=0&&x<W&&y>=0&&y<H?y*W+x:-1}
+function closeParallelRoad(k,dx,dy,roads){
+ // A two-cell separation creates single-square islands between streets.
+ // Retain at least two buildable rows between parallel road alignments.
+ for(let side of [-1,1]){
+  let edge=offsetCell(k,-dy*side,dx*side);
+  if(roads.has(edge))return true;
+  let parallel=offsetCell(k,-dy*side*2,dx*side*2);
+  if(parallel>=0&&roads.has(parallel)&&(roads.has(offsetCell(parallel,dx,dy))||roads.has(offsetCell(parallel,-dx,-dy))))return true;
+ }
+ return false;
+}
 function roadCandidate(growth,extreme=false){
- const existing=new Set(),adjacent=new Set();
- for(let k=0;k<W*H;k++){let p=point(k);if(state.tiles[k].terrain!=="water"&&roadUsable(p.x,p.y)){existing.add(k);for(let n of neighbors(k))adjacent.add(n)}}
+ const {existing,adjacent,vacant,districts}=streetPlanningContext(growth,extreme);
  if(!existing.size)return null;
- const vacant=k=>{let t=state.tiles[k],p=point(k);return t.terrain!=="water"&&!t.road&&!t.asset&&!t.zone&&isOpen(p.x,p.y)&&!reservedAt(p.x,p.y)&&!state.buildingApplications.some(a=>a.x===p.x&&a.y===p.y&&["pending","review","approved"].includes(a.status))};
- const openFront=[...adjacent].filter(vacant).length;
- const targetFront=extreme?Math.min(320,Math.max(85,state.pop/350)):growth?Math.min(95,Math.max(18,state.pop/1150)):Math.min(48,Math.max(10,state.pop/2300));
  let best=null;
  for(const root of existing){
-  let o=point(root);
   for(const [dx,dy] of DIR4){
    let path=[];
-   for(let i=1;i<=7;i++){
-    let x=o.x+dx*i,y=o.y+dy*i;if(x<0||y<0||x>=W||y>=H)break;let k=y*W+x;
-    if(!vacant(k))break;path.push(k);
-    if(path.length<2)continue;
-    const pset=new Set(path),front=new Set(),served=new Set();let joins=0;
-    for(let c of path)for(let n of neighbors(c)){if(existing.has(n)&&n!==root)joins++;if(pset.has(n)||adjacent.has(n))continue;
-     let t=state.tiles[n];if(vacant(n))front.add(n);else if(t.zone||t.asset)served.add(n)}
-    const need=[...served].reduce((sum,j)=>sum+(state.tiles[j].asset?7:3+state.tiles[j].level*2),0);
-    const newFront=front.size,score=(need*3+Math.min(newFront,Math.max(0,targetFront-openFront))*1.7+Math.min(joins,2)*2)/Math.sqrt(path.length);
-    if((need>0||openFront<targetFront&&newFront>=3)&&(score>3)&&(!best||score>best.score))best={path:[...path],score,newFront,need,cost:path.length*.85};
+   for(let i=1;i<=8;i++){
+    const k=offsetCell(root,dx*i,dy*i);if(k<0||!vacant.has(k)||closeParallelRoad(k,dx,dy,existing))break;
+    path.push(k);
+    const ahead=offsetCell(k,dx,dy),joined=existing.has(ahead),end=joined||!vacant.has(ahead);
+    if(path.length<3&&!joined&&!end)continue;
+    const pset=new Set(path),front=new Set(),served=new Set(),byDistrict=new Map();
+    for(let c of path){
+     let p=point(c),id=sectorId(p.x,p.y);byDistrict.set(id,(byDistrict.get(id)||0)+1);
+     for(let n of neighbors(c)){if(pset.has(n)||adjacent.has(n))continue;
+      let t=state.tiles[n];if(vacant.has(n))front.add(n);else if(t.asset||t.zone&&!t.road)served.add(n)}
+    }
+    const need=[...served].reduce((sum,j)=>sum+(state.tiles[j].asset?7:3+(state.tiles[j].level||0)*2),0);
+    // Hard district density limit for speculative roads. A genuine access problem
+    // may justify a street even in a built-up area, but not a second parallel row.
+    if([...byDistrict].some(([id,n])=>{let d=districts.get(id);return (d.roads+n)/Math.max(1,d.land)>(need>0?.34:.24)}))break;
+    let newFront=front.size,benefit=0,usedDistricts=new Map();
+    for(let n of front){let p=point(n),id=sectorId(p.x,p.y);usedDistricts.set(id,(usedDistricts.get(id)||0)+1)}
+    for(let [id,n] of usedDistricts){let d=districts.get(id);benefit+=Math.min(n,d.deficit)*(1+d.deficit/Math.max(1,d.target)*.55)}
+    // No infill for the sake of it. A new street must unlock useful parcels,
+    // or solve a real missing access problem. Longer streets win over stubs.
+    if(need===0&&(path.length<3||benefit<3||newFront<path.length*1.15))continue;
+    let forest=path.filter(k=>state.tiles[k].terrain==="forest").length;
+    let developedScore=need*3.1+benefit*1.65+(joined&&need>0?2:0);
+    let score=developedScore/Math.pow(path.length,.60)+path.length*.13-forest*.12;
+    const priority=infraState().roadPriorityDistrict;if(priority&&priority!=="auto"&&(byDistrict.has(priority)||usedDistricts.has(priority)))score*=2.5;
+    if(score>2.5&&(!best||score>best.score))best={path:[...path],score,newFront,need,cost:path.length*.85};
+    if(joined)break;
    }
   }
  }
@@ -172,16 +217,16 @@ function runTransport(force=false){
   else notes.push(p.reason);
  }
  if(t.roadAuto){
-  let max=ext?10:grow?5:2,roadTiles=0,attempts=0;
+  let max=ext?5:grow?3:1,roadTiles=0,attempts=0;
   while(t.roadsBuilt<max&&attempts++<max){
    const p=roadCandidate(grow,ext);if(!p||!affordableTransport(p.cost))break;
    let forest=p.path.filter(k=>state.tiles[k].terrain==="forest").length,first=point(p.path[0]);
    if(!unitSpend("traffic",p.cost))break;
-   for(let k of p.path){let a=state.tiles[k];a.road="municipal";a.terrain="grass";a.roadBuilt=state.month}
+   for(let k of p.path){let a=state.tiles[k];a.road="municipal";a.terrain="grass";a.roadBuilt=state.month;a.roadOrigin="director"}
    t.roadsBuilt++;roadTiles+=p.path.length;built=true;const name="Ny lokalvei i "+districtName(first.x,first.y);
    recordInfrastructure("road",name,p.cost,p.path.length,forest,first);adminLog("traffic",name+" ("+p.path.length+" veiruter, "+p.newFront+" nye tomter langs vei)",p.cost);
   }
-  if(roadTiles)notes.unshift(roadTiles+" nye veiruter");
+  if(roadTiles)notes.unshift(roadTiles+" nye veiruter i sammenhengende gater");else notes.push("Veinettet er vurdert: nok ledige tomter, eller ingen forsvarlig ny gate med tilstrekkelig avstand til eksisterende veier.");
  }
  if(transitPlanState().enabled){
   let max=ext?5:grow?3:2,lines=0;
@@ -193,7 +238,7 @@ function runTransport(force=false){
 }
 function transportStatus(){
  const f=fiscalStatus(),t=infraState(),u=state.admin.units.traffic;
- return '<section class="panel"><h3>Samferdselens handlingsrom</h3><div class="row"><span>Etatsramme gjenstår</span><b>'+kr(unitRemaining("traffic"))+'</b></div><div class="row"><span>Kommunens frie handlingsrom</span><b>'+kr(f.free)+'</b></div><div class="row"><span>Kan faktisk investere nå</span><b>'+kr(Math.min(unitRemaining("traffic"),f.free))+'</b></div><p>'+esc(!u.auto?"Delegasjon er avslått.":t.status)+'</p><p class="sub">Nye veier: '+t.roadsBuilt+' prosjekter denne måneden · nye bussruter: '+t.busBuilt+' · øyforbindelser: '+t.linksBuilt+'.</p></section>';
+ return '<section class="panel"><h3>Samferdselens handlingsrom</h3><div class="row"><span>Etatsramme gjenstår</span><b>'+kr(unitRemaining("traffic"))+'</b></div><div class="row"><span>Kommunens frie handlingsrom</span><b>'+kr(f.free)+'</b></div><div class="row"><span>Kan faktisk investere nå</span><b>'+kr(Math.min(unitRemaining("traffic"),f.free))+'</b></div><p>'+esc(!u.auto?"Delegasjon er avslått.":t.status)+'</p><p class="sub">Nye veier: '+t.roadsBuilt+' prosjekter denne måneden · nye bussruter: '+t.busBuilt+' · øyforbindelser: '+t.linksBuilt+'.</p><p class="sub">Nye gater skal gi reell adkomst og bevare minst to tomter mellom parallelle veier.</p></section>';
 }
 let connectionDraft=null;
 function connectionPick(x,y){
@@ -552,4 +597,108 @@ function extendedChallenges(v){
  ["land7","Kommunesammenslåing","Nye områder",v.land,7,100,16],["land15","Storregion","Nye områder",v.land,15,150,24],["elections3","Tre perioder med tillit","Vunne valg",v.elections,3,150,25],["surplus","Ansvarlig økonomi","Driftsoverskudd/mnd. (mill.)",Math.max(0,profit),12,80,12]
  ];
  return a;
+}
+
+// Optional, reversible-before-confirmation rehabilitation of legacy street grids.
+// No streets are removed automatically; preview is computed without mutating state.
+function reviewStreetPlan(district,allowReroute=false){
+ const roads=new Set(),protectedRoads=new Set(),removed=new Set(),reroutes=new Map(),segments=[];
+ for(let k=0;k<W*H;k++){let p=point(k);if(roadUsable(p.x,p.y))roads.add(k)}
+ const protect=p=>{if(p&&Number.isInteger(p.x)&&Number.isInteger(p.y))protectedRoads.add(cellKey(p))};
+ for(let p of [...state.stops,...state.parking,...state.tolls])protect(p);
+ for(let c of state.connections){for(let p of [c.a,c.b,...c.water]){protect(p);for(let n of neighbors(cellKey(p)))protectedRoads.add(n)}}
+ for(let l of railState().lines)for(let p of [...(l.path||[]),...(l.stations||[])])protect(p);
+ const adjustable=[];
+ for(let r of state.routes){if(allowReroute&&r.managedBy==="traffic"&&r.path?.length>1&&r.path.every(p=>roads.has(cellKey(p))))adjustable.push(r);else for(let p of r.path||[])protect(p)}
+ const pending=new Set(state.buildingApplications.filter(a=>["pending","approved","review"].includes(a.status)).map(cellKey));
+ const isCandidate=k=>{let p=point(k),t=state.tiles[k];return roads.has(k)&&sectorId(p.x,p.y)===district&&t.road==="municipal"&&t.terrain!=="water"&&t.roadBuilt!==undefined&&t.roadOrigin!=="connection"&&t.roadOrigin!=="manual"&&!protectedRoads.has(k)&&!reservedAt(p.x,p.y)};
+ function parallel(k,dx,dy){
+  if(!roads.has(offsetCell(k,dx,dy))||!roads.has(offsetCell(k,-dx,-dy)))return 0;
+  let score=0;
+  for(let side of [-1,1])for(let d=1;d<=2;d++){let q=offsetCell(k,-dy*side*d,dx*side*d);if(q>=0&&roads.has(q)&&roads.has(offsetCell(q,dx,dy))&&roads.has(offsetCell(q,-dx,-dy)))score+=d===1?3:2}
+  return score;
+ }
+ function routeVia(ids,net){
+  const stops=ids.map(id=>state.stops.find(s=>s.id===id));if(stops.some(s=>!s))return null;
+  let path=[];for(let i=1;i<stops.length;i++){let a=cellKey(stops[i-1]),b=cellKey(stops[i]);if(!net.has(a)||!net.has(b))return null;
+   const q=[a],prev=new Map([[a,-1]]);for(let j=0;j<q.length&&!prev.has(b);j++)for(let n of neighbors(q[j]))if(net.has(n)&&!prev.has(n)){q.push(n);prev.set(n,q[j])}
+   if(!prev.has(b))return null;let part=[];for(let k=b;k!==-1;k=prev.get(k))part.push(point(k));part.reverse();path.push(...(i===1?part:part.slice(1)));
+  }return path;
+ }
+ function attempt(path){
+  if(!path.length||path.some(k=>!isCandidate(k)))return false;
+  const cut=new Set(path),net=new Set(roads);for(let k of cut)net.delete(k);
+  const border=new Set();
+  for(let k of cut)for(let n of neighbors(k))if(!cut.has(n)){
+   if(net.has(n)){border.add(n);continue}
+   let t=state.tiles[n],p=point(n);if((t.asset||t.zone||pending.has(n)||reservedAt(p.x,p.y))&&neighbors(n).some(j=>roads.has(j))&&!neighbors(n).some(j=>net.has(j)))return false;
+  }
+  // Remove only genuine redundant links: every remaining adjacent road stays
+  // connected via a different path; no road spur may be left isolated.
+  if(border.size<2)return false;
+  const remaining=new Set(border),q=[border.values().next().value],seen=new Set(q);remaining.delete(q[0]);
+  for(let i=0;i<q.length&&remaining.size;i++)for(let n of neighbors(q[i]))if(net.has(n)&&!seen.has(n)){q.push(n);seen.add(n);remaining.delete(n)}
+  if(remaining.size)return false;
+  let nextRoutes=[];
+  for(let r of adjustable){let old=reroutes.get(r.id)||r.path;if(!old.some(p=>cut.has(cellKey(p))))continue;let path=routeVia(r.stops,net);if(!path||path.length>Math.max(r.path.length+4,r.path.length*1.35))return false;nextRoutes.push([r.id,path])}
+  for(let k of cut){roads.delete(k);removed.add(k)}
+  for(let [id,path] of nextRoutes)reroutes.set(id,path);
+  segments.push([...cut]);return true;
+ }
+ // Prefer consecutive parallel street segments across the same row/column.
+ // Re-evaluate after each cut, so the other street is never cut as well.
+ const lines=new Map();
+ for(let k of roads)if(isCandidate(k))for(let axis of [0,1]){
+  let dx=axis?0:1,dy=axis?1:0,score=parallel(k,dx,dy);if(!score)continue;
+  let p=point(k),key=axis+":"+(axis?p.x:p.y),line=lines.get(key);if(!line)lines.set(key,line={axis,cells:[],score:0});line.cells.push(k);line.score+=score;
+ }
+ for(let line of [...lines.values()].sort((a,b)=>b.score-a.score)){
+  let dx=line.axis?0:1,dy=line.axis?1:0,run=[];
+  for(let k of line.cells.sort((a,b)=>a-b)){
+   if(!isCandidate(k)||!parallel(k,dx,dy)){if(run.length)flush();continue}
+   if(run.length&&offsetCell(run.at(-1),dx,dy)!==k)flush();
+   run.push(k);
+  }if(run.length)flush();
+  function flush(){
+   if(removed.size>=70){run=[];return}
+   // At crossroads a whole corridor may be unsafe; retry short connected pieces.
+   if(run.length<=70-removed.size&&!attempt(run)){
+    for(let k of run)if(removed.size<70&&isCandidate(k)&&parallel(k,dx,dy))attempt([k])
+   }run=[];
+  }
+ }
+ return {district,allowReroute,tiles:[...removed].sort((a,b)=>a-b),segments,reroutes:[...reroutes],cost:removed.size*.3,month:state.month};
+}
+function roadReviewPanel(){return '<section class="panel"><h3>Veinett og bystruktur</h3><p class="sub">Få et forslag til opprydding av overflødige, tettliggende veier som tidligere ble bygd automatisk. Ingen veier fjernes uten ditt vedtak.</p><div class="row"><span>Prioritert utbyggingsbydel</span><b>'+esc(state.districts[infraState().roadPriorityDistrict]||"Automatisk etter behov")+'</b></div><div class="actions">'+button("Foreslå opprydding","review-roads","primary")+button("Prioriter annen bydel","road-priority")+'</div></section>'}
+function roadReviewStart(){
+ const opts=SECTORS.filter(s=>state.progress.unlocked.includes(s.id)).map(s=>[s.id,esc(state.districts[s.id]||s.name)]);
+ form("Gjennomgå gamle veier",selectField("Bydel","district",opts,opts[0]?.[0])+check("Tillat omlegging av automatiske bussruter (samme stopp)","reroute",true)+'<p class="sub">Gjennomgangen beskytter bygninger, adkomst, busstopp, manuelle bussruter, bane, bomstasjoner, parkering og øyforbindelser. Eldre automatisk registrerte veier kan vurderes for fjerning.</p>',"Lag forslag",f=>roadReviewDialog(reviewStreetPlan(String(f.get("district")),f.has("reroute"))));
+}
+function roadReviewMap(plan){
+ const s=SECTORS.find(s=>s.id===plan.district);if(!s)return "";
+ const removed=new Set(plan.tiles);let cells=[];
+ for(let y=s.y*SECTOR;y<(s.y+1)*SECTOR;y++)for(let x=s.x*SECTOR;x<(s.x+1)*SECTOR;x++){let t=tile(x,y),k=y*W+x;cells.push('<span style="aspect-ratio:1;background:'+(removed.has(k)?"#e58b43":t.terrain==="water"?"#83b9c9":t.road?"#52636a":t.asset?"#bba38a":t.zone?"#a4b58a":"#b7d18e")+'"></span>')}
+ return '<div style="display:grid;grid-template-columns:repeat(18,1fr);gap:1px;background:#d8e5e4;padding:2px;border-radius:6px;overflow:hidden;max-width:360px;margin:12px auto">'+cells.join("")+'</div><p class="sub">Oransje = foreslått fjernet · mørk grå = beholdt vei</p>';
+}
+function roadReviewDialog(plan){
+ const title=state.districts[plan.district]||SECTORS.find(s=>s.id===plan.district)?.name||"Bydelen";
+ modal("Veiplan: "+title,roadReviewMap(plan)+'<div class="row"><span>Veiruter som kan fjernes</span><b>'+plan.tiles.length+'</b></div><div class="row"><span>Busser lagt om med samme stopp</span><b>'+plan.reroutes.length+' linjer</b></div><div class="row"><span>Riving og tilbakeføring</span><b>'+kr(plan.cost)+'</b></div>'+(!plan.tiles.length?'<p class="sub">Fant ingen trygt fjernbare, overflødige veier. Det kan være nødvendig med manuell omlegging hvis nesten alle gatene har viktige funksjoner.</p>':'<p class="sub">Alle eksisterende bygninger og stopp beholdes. Gatene som fjernes blir tilbakeført til ledig grønt areal. Bare du bestemmer om planen skal gjennomføres.</p>')+'<div class="actions">'+(plan.tiles.length?button("Godkjenn opprydding","approve-road-review","primary"):"")+button("Velg annen bydel","select-road-review")+'</div>');
+ hook(v=>{if(v==="select-road-review"){roadReviewStart();return}
+  const fresh=reviewStreetPlan(plan.district,plan.allowReroute);
+  if(JSON.stringify(fresh.tiles)!==JSON.stringify(plan.tiles)||JSON.stringify(fresh.reroutes)!==JSON.stringify(plan.reroutes)){toast("Kartet har endret seg, vurder det oppdaterte forslaget.");roadReviewDialog(fresh);return}
+  if(!applyRoadReview(fresh)){toast("Ikke nok investeringsmidler.");return}
+  save();closeModal();render();toast("Veinettet er ryddet opp i "+title+".");
+ },$("#modalBody"))
+}
+function applyRoadReview(plan){
+ if(!plan.tiles.length)return false;
+ if(!spend(plan.cost))return false;
+ for(let k of plan.tiles){let t=state.tiles[k];t.road=null;t.terrain="grass";delete t.roadBuilt;delete t.roadOrigin}
+ for(let [id,path] of plan.reroutes){let r=state.routes.find(x=>x.id===id);if(r)r.path=path}
+ adminLog("traffic","Opprydding i "+(state.districts[plan.district]||plan.district)+": "+plan.tiles.length+" overflødige veiruter fjernet, "+plan.reroutes.length+" busslinjer lagt om",plan.cost);return true;
+}
+
+function roadPriorityDialog(){
+ let opts=[["auto","Automatisk etter lokalt behov"],...SECTORS.filter(s=>state.progress.unlocked.includes(s.id)).map(s=>[s.id,esc(state.districts[s.id]||s.name)])];
+ form("Prioriter veiutbygging",selectField("Utbyggingsområde","district",opts,infraState().roadPriorityDistrict||"auto")+'<p class="sub">Direktøren prioriterer nyttige tiltak i bydelen, men skal ikke bygge tett eller uten behov. På øyer må det finnes et veinett eller en egnet forbindelse.</p>',"Vedta prioritering",f=>{infraState().roadPriorityDistrict=String(f.get("district"));runTransport(true);save();closeModal();render();toast("Ny områdeprioritering vedtatt.")});
 }
