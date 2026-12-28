@@ -1,11 +1,22 @@
-# Kommune-Norge v0.6.4 – levende bydeler og regional utvikling
+# Kommune-Norge v0.7.0 – levende bydeler, utdanning og campus
 Original norsk kommune- og bybyggingssimulator, tilpasset mobil. Ingen reklame, kjøp i appen eller ekstern database. Alle beløp, innbyggerbehov og driftsresultater er simulerte.
 
 ## Oppdatering
 1. Åpne det eksisterende spillet og velg ☰ > Eksporter lagring på enheten du spiller på. Behold JSON-filen som sikkerhetskopi.
 2. Pakk ut ZIP-en og last opp alle 13 filene til roten av det samme GitHub-prosjektet. Commit changes og vent til GitHub Pages er ferdig.
-3. Åpne spillet mens du er på nett. Lukk det og åpne igjen hvis gammel versjon vises. Månedslinjen øverst skal vise v0.6.4.
+3. Åpne spillet mens du er på nett. Lukk det og åpne igjen hvis gammel versjon vises. Månedslinjen øverst skal vise v0.7.0.
 4. Ikke slett appen eller nettstedsdata. Samme lagringsnøkler og samme nettadresse brukes. v0.3/v0.4/v0.4.1-lagringer på 72 × 54 kart migreres til 162 × 126 uten flytting av eksisterende koordinater, og gamle v0.1/v0.2-lagringer støttes også. Import av sikkerhetskopi erstatter aktiv lagring.
+
+## Nytt i v0.7.0 – identitet, kapasitet og utdanning
+- Fritidsklubber får fiktive identitetsnavn (f.eks. Gnist, Frisonen, Verkstedet, Loftet) sammen med bydelen. Andre automatisk navngitte virksomheter får lokale navn i stedet for nummererte kopier. Egne navnevalg bevares så langt de kan skjelnes fra eldre automatnavn.
+- Gamle genererte navn oppdateres ved første åpning av eksisterende lagring. Nærliggende automatisk opprettede kommunale tjenestebygg av samme type samordnes i én virksomhet med flere fysiske avdelinger, når eierskap, driftsmandat, prosjekter og området tillater det. Ingen fysiske bygg, tomter, elev-/besøksplasser, årsverk eller budsjettrammer fjernes i migreringen. Egendefinerte bygg, aktive saker og private/fylkeskommunale bygg sammenslås ikke. Du kan se avdelingene i eiendomsinformasjonen.
+- Direktører vurderer kapasitetsøkning på eksisterende tilbud før nye bygg. Nye automatiske plasseringsvalg har minimumsavstand etter bygningstype, eksempelvis fritidsklubb 7 ruter, bibliotek og barneskole 9, videregående 15. Utvidelser koster penger, tar tid og gir ny kapasitet når de er ferdige. Egne bygg kan fremdeles plasseres manuelt. Automatiske veier kan med vekstmandat koble til flere allerede regulerte, ubebygde tomter når en ny gate har reelt formål.
+- Kommune → Utdanning og campus: fylkets videregående plasser, automatiske søknader om flere elevplasser, statlige universiteter, studieretninger og kapasitet, nærliggende praksisplasser, kommunale studentboliger med faktisk simulert utleie og husleie. Skolebygg finansieres i eksisterende modell; fylket og staten eier sine egne tilbud. Kommunal medfinansiering er en forenklet spillregel (18 %), ikke faktiske tilskuddsregler.
+- Velg Planlegg universitet, plasser på ledig, uregulert tomt ved eksisterende veinett og send søknad. Krever 20 000 innbyggere, penger og minst seks tilgjengelige ruter. Lilla markering på kartet angir campusreservasjon, hvor ordinære private/kommunale bygg og regulering er sperret. Etaten kan bygge studenthybler der og samferdsel kan etablere nødvendig veiadkomst. Eksisterende utbygging berøres ikke.
+- Universitetet kan foreslå flere studieplasser når det nærmer seg fullt. Du velger om du vil støtte søknaden. Studenter påvirker lokal etterspørsel ved blant annet studentbarer, restauranter, kinoer og handel; praksisplassene beregnes fra relevante arbeidsplasser. Flere studier gir nye muligheter. Næringslivet kan søke om studentkafé/bar.
+- Fem nye utdanningsutfordringer med bycoins og XP.
+- Klikk på en veirute med parkering eller busstopp og velg Fjern. Når veien fjernes, er bussnettet ikke lenger fullt av foreldreløse stopp og gateparkering. Ruter med alternativ trasé legges om; resten merkes ikke trafikkerbar uten å miste bussene eller ruteidentiteten. Bruk Kollektiv → Legg om for å tegne ny trasé. Første åpning rydder også opp i ugyldige gamle stopp og parkeringsfelt.
+- Spillet beholder lagringsnøklene, kartet og tidligere fremdrift. Alle nye systemer er forenklede simulerte anslag. Eksporter lagringen før du oppdaterer; ikke slett appen.
 
 ## Nytt i v0.6.4 – vedlikeholdsprogram og tillitsregnskap
 - Eiendom og drift gjennomfører flere budsjettfinansierte reparasjoner, rehabiliteringer og forebyggende tiltak per måned, både ved nytt mandat og automatisk. Antall tiltak følger antall kommunale bygg og mandatet. Prioritering av kritiske tjenester, respekt for eierskap, delegasjon, årsramme og kommunens samlede tiltaksramme. Nye tiltak kan ikke gjentas ubegrenset i samme måned.

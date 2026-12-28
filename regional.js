@@ -25,7 +25,7 @@ function regionalState(s=state){
  return s.region
 }
 function regionWeight(id){return regionalState().weights[id]||1}
-function housingLevel(a,s=state){return a.type==="housing"?a.capacity*2.15/regionalState(s).housingPerLevel:0}
+function housingLevel(a,s=state){return ["housing","studenthousing"].includes(a.type)?a.capacity*(a.type==="housing"?2.15:1)/regionalState(s).housingPerLevel:0}
 function regionBaseShare(id,homes,total){const r=regionalState();return Object.keys(r.baseJobShares||{}).length?(r.baseJobShares[id]||0):homes/Math.max(1,total)}
 let regionNetworkCache=null,regionSnapshotCache=null;
 function invalidateRegion(){regionNetworkCache=null;regionSnapshotCache=null}
@@ -74,7 +74,7 @@ function regionSnapshot(){
  if(regionSnapshotCache?.state===state&&regionSnapshotCache.month===state.month)return regionSnapshotCache.value;
  const r=regionalState(),g=regionGraph(),labor=laborMarket(),u=utilityStatus(),sea=maritimeForecast(),rows=[],assetGroups=new Map();
  for(let a of state.assets){let id=sectorId(a.x,a.y);if(!assetGroups.has(id))assetGroups.set(id,[]);assetGroups.get(id).push(a)}
- for(let sec of g.secs){let id=sec.id,i=g.index.get(id),l=labor.districts.find(d=>d.id===id)||{id,population:0,homes:0,workers:0,jobs:0,rate:0,coverage:0,traffic:0,local:0,outgoing:0,incoming:0,avgCommute:0,destinations:[],accessibleJobs:0},assets=assetGroups.get(id)||[],housing=assets.filter(a=>a.type==="housing").reduce((n,a)=>n+a.capacity,0),people=l.population||0,cap=g.homes[i]*r.housingPerLevel+housing*2.15,occupancy=people/Math.max(1,cap),value=clamp(occupancy*.8+.15+l.coverage*.17+l.jobs/Math.max(1,l.workers)*.09,.60,2.1);
+ for(let sec of g.secs){let id=sec.id,i=g.index.get(id),l=labor.districts.find(d=>d.id===id)||{id,population:0,homes:0,workers:0,jobs:0,rate:0,coverage:0,traffic:0,local:0,outgoing:0,incoming:0,avgCommute:0,destinations:[],accessibleJobs:0},assets=assetGroups.get(id)||[],housing=assets.filter(a=>a.type==="housing").reduce((n,a)=>n+a.capacity,0),people=l.population||0,cap=g.homes[i]*r.housingPerLevel+housing*2.15+assets.filter(a=>a.type==="studenthousing").reduce((n,a)=>n+a.capacity,0),occupancy=people/Math.max(1,cap),value=clamp(occupancy*.8+.15+l.coverage*.17+l.jobs/Math.max(1,l.workers)*.09,.60,2.1);
   let prev=r.last[id],kids=clamp(.20+(1-l.coverage)*.015-(occupancy>1.1?.015:0),.15,.25),seniors=clamp(.17+(prev?.ageBias||0),.12,.30),youth=.09,adult=1-kids-seniors;
   const reachable=rows=>rows.reduce((n,{a,f})=>n+a.capacity*clamp(opQuality(a)/85,.2,1)*f,0);
   let service=[];for(let [did,as] of assetGroups){let j=g.index.get(did);if(j===undefined)continue;let time=i===j?0:Math.min(g.distance[i][j],g.transit[i][j]);if(time>30)continue;let f=i===j?1:time<=15?.35:.15;for(let a of as)service.push({a,f})}
@@ -123,7 +123,7 @@ function drawRegionLayer(c,rect,cell,x1,y1,x2,y2){let id=regionalState().layer;i
 }}
 
 // Ports: actual passengers and fish/cargo throughput connect to local business demand.
-function regionalAssetConfig(a){return a.regional??={fee:a.type==="cruise"?95:a.type==="fishharbor"?190:a.type==="cargoport"?75:a.type==="airport"?115:a.type==="housing"?9500:24000,frequency:a.type==="cruise"?6:a.type==="airport"?12:30,open:true}}
+function regionalAssetConfig(a){return a.regional??={fee:a.type==="cruise"?95:a.type==="fishharbor"?190:a.type==="cargoport"?75:a.type==="airport"?115:a.type==="housing"?9500:a.type==="studenthousing"?5200:24000,frequency:a.type==="cruise"?6:a.type==="airport"?12:30,open:true}}
 function nearShore(cells){return cells.some(p=>neighbors(cellKey(p)).some(k=>state.tiles[k].terrain==="water"))}
 function regionalSiteValid(a){let cells=assetCells(a);return (!TYPES[a.type]?.coast||nearShore(cells))&&(a.type!=="airport"||cells.length>=4)}
 function roadAccess(a){let cells=assetCells(a);return cells.some(p=>neighbors(cellKey(p)).some(k=>{let q=point(k);return roadUsable(q.x,q.y)}))?1:.22}
@@ -150,9 +150,10 @@ function maritimeForecast(){
  maritimeCache={state,month:state.month,value};return value
 }
 function regionalOperating(a,q){let c=regionalAssetConfig(a);
+ if(a.type==="studenthousing"){let n=studentHousingOccupied(a);return {income:n*c.fee/1e6,extra:n*.00065,volume:n}}
  if(a.type==="housing"){let d=regionalState(),ratio=clamp(.92-(c.fee-9500)/30000,.5,1),occupied=c.open?Math.round(a.capacity*ratio):0;return {income:c.open?occupied*c.fee/1e6:0,extra:c.open?occupied*.0012:0,volume:occupied}}
  let r=maritimeForecast().rows.find(r=>r.a.id===a.id);return {income:r?.income||0,extra:r?.variable||0,volume:r?.volume||0}}
-function portDialog(a){let c=regionalAssetConfig(a),m=maritimeForecast().rows.find(r=>r.a.id===a.id),p=operatingReport(a),own=a.owner==="municipal",isHouse=a.type==="housing",label=a.type==="cruise"||a.type==="airport"?"Passasjerer":isHouse?"Utleide boliger":"Tonn";
+function portDialog(a){let c=regionalAssetConfig(a),m=maritimeForecast().rows.find(r=>r.a.id===a.id),p=operatingReport(a),own=a.owner==="municipal",isHouse=["housing","studenthousing"].includes(a.type),label=a.type==="cruise"||a.type==="airport"?"Passasjerer":isHouse?"Utleide boliger":"Tonn";
  let count=isHouse?regionalOperating(a,{}).volume:m?.volume||0;
  modal(a.name,'<div class="business-stats"><div><small>'+label+' / mnd.</small><strong>'+fmt(count)+'</strong></div><div><small>Inntekt/mnd.</small><strong>'+kr(p.income)+'</strong></div><div><small>Utgifter/mnd.</small><strong>'+kr(p.costs)+'</strong></div><div><small>Resultat/mnd.</small><strong class="'+(p.net>=0?"good":"bad")+'">'+kr(p.net)+'</strong></div></div><div class="row"><span>Årsverk</span><b>'+fmt(p.staff)+'</b></div><div class="row"><span>Eier</span><b>'+esc(own?"Kommunen":a.privateOwner||"Privat")+'</b></div>'+(m?.visitors?'<div class="row"><span>Turister til kommunen</span><b>'+fmt(m.visitors)+'</b></div><div class="row"><span>'+(a.type==="cruise"?"Cruiseanløp":"Flyankomster")+'</span><b>'+fmt(m.calls)+'</b></div>':"")+'<div class="row"><span>Adkomst fra vei</span><b>'+(roadAccess(a)>.5?"God":"Utilstrekkelig")+'</b></div><p class="sub">Volum påvirkes av kapasitet, sesong, lokal etterspørsel, tilstand og takst.'+(a.type==="fishplant"?" Foredling krever fisk fra havn eller godsimport.":"")+'</p><div class="actions">'+(own?button("Endre drift og takster","configure","primary"):"")+button("Driftsregnskap","ops")+button("Eiendom","property")+(own?button("Utvid på kart","expand"):"")+'</div>');hook(v=>{if(v==="ops"){opDetail(a);return}if(v==="property"){assetDetailStandard(a);return}if(v==="expand"){expansionDialog(a);return}if(v==="configure")form("Drift – "+a.name,field(isHouse?"Husleie per måned (kr)":a.type==="fishplant"?"Salgspris per tonn (kr)":a.type==="cruise"||a.type==="airport"?"Avgift per passasjer (kr)":"Avgift per tonn (kr)","fee",c.fee,"number",0,100000)+(a.type==="cruise"||a.type==="airport"?field(a.type==="cruise"?"Maks cruiseanløp/mnd.":"Flyavganger per dag","frequency",c.frequency,"number",1,120):"")+check("Åpent for drift","open",c.open),"Lagre",f=>{c.fee=+f.get("fee");c.frequency=+(f.get("frequency")||c.frequency);c.open=f.has("open");invalidateMaritime();save();portDialog(a);render()})},$("#modalBody"))
 }
@@ -163,7 +164,7 @@ function recordMaritime(){let m=maritimeForecast(),r=regionalState();let old=r.l
 const CONTRACTORS=[{name:"Sørbygg Entreprenør AS",price:.89,time:1.12,quality:76,risk:.28},{name:"Fjordbygg Gruppen AS",price:1.10,time:.82,quality:94,risk:.07},{name:"Nordisk Byggpartner AS",price:1.0,time:.97,quality:87,risk:.14}];
 function tenderOffers(a,estimate){return CONTRACTORS.map((c,i)=>({id:i,name:c.name,price:Math.round(estimate*c.price*100)/100,months:Math.max(2,Math.round(constructionDuration(a.type,a.capacity)*c.time)),quality:c.quality,risk:c.risk}))}
 function chooseTender(offers,mode){return offers.slice().sort((a,b)=>mode==="cheap"?a.price-b.price:mode==="fast"?a.months-b.months:((b.quality-b.risk*30)/Math.max(1,b.price)) - ((a.quality-a.risk*30)/Math.max(1,a.price)))[0]}
-function startTender(a,offer){if(!regionalSiteValid(a)||!assetCells(a).every(c=>siteAvailable(c.x,c.y))){toast("Tomten er ikke lenger tilgjengelig. Kystanlegg må ligge ved sjø, flyplass krever 4 ruter.");return false}if(!spend(offer.price))return false;
+function startTender(a,offer){if(!regionalSiteValid(a)||!assetCells(a).every(c=>siteAvailable(c.x,c.y,null,a.type))){toast("Tomten er ikke lenger tilgjengelig. Kystanlegg må ligge ved sjø, flyplass krever 4 ruter.");return false}if(!spend(offer.price))return false;
  let p=queuePublicAsset(a,offer.price);if(!p){state.cash+=offer.price;state.fiscal.used=Math.max(0,state.fiscal.used-offer.price);return false}
  p.tender={...offer,inspected:false,delay:0,award:state.month};p.due=state.month+offer.months;a.condition=Math.max(78,offer.quality+6);regionalState().tenders.unshift({...offer,contractor:offer.name,name:a.name,asset:a.id,project:p.id,month:state.month});regionalState().tenders=regionalState().tenders.slice(0,100);regionalNews("Kontrakt tildelt: "+a.name,offer.name+" vant anbudet til "+kr(offer.price)+". Planlagt ferdig "+date({month:p.due})+".","Bygg",sectorId(a.x,a.y));log("Anbud tildelt "+offer.name+": "+a.name+" · "+kr(offer.price));return p
 }
@@ -179,7 +180,7 @@ function privateDecision(r,approve){
  if(!approve){r.status="denied";r.decided=state.month;regionalNews("Byggesøknad avslått",r.company+" fikk ikke tillatelse til "+r.name+".","Næring",sectorId(r.x,r.y));return true}
  r.status="processing";
  if(!siteAvailable(r.x,r.y)){r.status="blocked";return false}
- let a={id:state.nextId++,x:r.x,y:r.y,capacity:r.capacity,type:r.type,name:r.name,owner:"private",privateOwner:r.company,privateStrategy:r.strategy,condition:100,age:0,quality:"normal",maintenance:1,companyCash:Math.max(2,r.cost*.20)};
+ let a={id:state.nextId++,x:r.x,y:r.y,capacity:r.capacity,type:r.type,name:r.name,autoName:true,generated07:true,owner:"private",privateOwner:r.company,privateStrategy:r.strategy,condition:100,age:0,quality:"normal",maintenance:1,companyCash:Math.max(2,r.cost*.20)};
  let p=queuePublicAsset(a,r.cost);if(!p){r.status="blocked";return false}r.project=p.id;r.status="building";r.decided=state.month;
  regionalNews("Privat investering i "+districtName(r.x,r.y),r.company+" investerer "+kr(r.cost)+" i "+r.name+". Investeringen belastes ikke kommunekassen.","Næring",sectorId(r.x,r.y));return true
 }
@@ -195,7 +196,7 @@ function regionalPrivateStep(){
  let candidates=m.rows.filter(d=>d.population>=350||d.jobs>=300).sort((a,b)=>(b.gap||0)+b.population*.12-(a.gap||0)-a.population*.12);
  if(!candidates.length)return;
  let districts=candidates.slice(0,Math.min(5,candidates.length)),d=districts[Math.floor(rng()*districts.length)];
- let types=["restaurant","shopping","market","cinema","hotel","camping","conference","fishplant"].filter(t=>TYPES[t]&&(t!=="fishplant"||maritimeForecast().unprocessed>=100));
+ let types=["restaurant","shopping","market","cinema","hotel","camping","conference","fishplant","bar"].filter(t=>TYPES[t]&&(t!=="fishplant"||maritimeForecast().unprocessed>=100)&&(t!=="bar"||state.assets.some(a=>a.type==="university"&&sectorId(a.x,a.y)===d.id)));
  let local=state.assets.filter(a=>sectorId(a.x,a.y)===d.id&&(BUSINESS[a.type]||REGION_TYPES[a.type]));
  let active=r.requests.filter(q=>["building","pending"].includes(q.status)&&sectorId(q.x,q.y)===d.id);
  let score=t=>{let n=local.filter(a=>a.type===t&&!a.bankrupt).length+active.filter(a=>a.type===t).length;let demand=t==="fishplant"?maritimeForecast().unprocessed/80:t==="hotel"||t==="camping"?d.tourism/800:d.population/5000;return demand/(1+n*1.8)+rng()*.85};
@@ -223,6 +224,11 @@ function regionalChallenges(){let d=regionSnapshot(),m=maritimeForecast(),r=regi
  ["fish300","Lokal verdiskaping","Fisk foredlet i tonn per måned",m.processed,300,110,17],
  ["cargo10000","Knute­punkt for handel","Gods i tonn per måned",m.cargo,10000,120,18],
  ["rent100","Boliger for alle","Kommunale utleieboliger",state.assets.filter(a=>a.type==="housing").reduce((n,a)=>n+a.capacity,0),100,80,12],
+ ["campus1","Kunnskapsbyen","Åpne universiteter",state.assets.filter(a=>a.type==="university").length,1,110,18],
+ ["students1000","Studentbyen","Studenter ved lokale universitet",state.assets.filter(a=>a.type==="university").reduce((n,a)=>n+studyEnrollment(a),0),1000,110,16],
+ ["studenthomes200","Et hjem for studentene","Utleide studenthybler",state.assets.filter(a=>a.type==="studenthousing").reduce((n,a)=>n+studentHousingOccupied(a),0),200,90,14],
+ ["practice100","Fra studier til arbeidsliv","Lokale praksisplasser",state.assets.filter(a=>a.type==="university").reduce((n,a)=>n+studyPlacements(a).reduce((m,p)=>m+p.placements,0),0),100,100,15],
+ ["upper2000","Løft for videregående","Ferdige elevplasser i videregående",state.assets.filter(a=>a.type==="upper").reduce((n,a)=>n+a.capacity,0),2000,90,14],
  ["hubs4","Regionale knutepunkt","Åpne bussterminaler",state.assets.filter(a=>["terminal","busstation"].includes(a.type)).length,4,100,15],["express3","Reis langt, betal mindre","Ekspresslinjer i drift",state.routes.filter(r=>r.express&&transitStats(r).valid).length,3,110,16],["toll2","Samferdselsfinansiering","Godkjente bomringprosjekter",transportRegionalState().tollPlans.filter(p=>p.status==="approved").length,2,90,13]
 ]}
 
@@ -312,3 +318,180 @@ function transportRegionalAction(v){
 }
 
 function finishTerminalStop(a){let q=terminalRoad(a);if(!q)return null;let s=state.stops.find(s=>s.x===q.x&&s.y===q.y);if(!s){s={id:state.nextId++,...q,name:a.name};state.stops.push(s)}return s}
+
+// v0.7 — identitet, samordning, utdanning og campus.
+Object.assign(TYPES,{
+ university:{name:"Universitet",icon:"🎓",color:"#b199ce",base:220,cost:370000,capacity:1000,op:0,unit:"studieplasser",stateOwned:true},
+ studenthousing:{name:"Studentboliger",icon:"⌂",color:"#c7ad88",base:8,cost:850000,capacity:80,op:0,unit:"hybler"},
+ bar:{name:"Studentkafé og bar",icon:"☕",color:"#c78c9b",base:2,cost:55000,capacity:70,op:0,unit:"sitteplasser",business:"bar"}
+});
+REGION_TYPES.studenthousing=TYPES.studenthousing;
+OPS_PROFILE.university=[1/14,.085,.28,"welfare"];
+OPS_PROFILE.studenthousing=[1/75,.068,.35,"welfare"];
+BUSINESS.bar={...BUSINESS.restaurant,price:95,reference:95,variable:28,staff:5,appeal:4};
+const YOUTH_NAMES=["Gnist","Frisonen","Puls","Lykta","Mellomrommet","Verkstedet","Utsikten","Neon","Loftet","Horisont","Kuben","Sidelinja","Fyrlyset","FriFlyt","Magneten","Kompasset","Havna","Krysspunkt","Lun","Vega","Skråplanet","EkkoLab","Bakgården","Stjernestøv","Signal","Bølgen","Kollektivet","Studio Nova","Grønn Sone","Tind","Fabel","Lavvoen","Sving","Moloen","Sporet","Fyrtårnet"];
+const PLACE_NAMES=["Furulund","Bjørkeholt","Eikeli","Solenga","Lyngbakken","Varden","Myrgløtt","Høydedraget","Elvebredden","Kysttun","Sjøgløtt","Hasselåsen","Granstien","Rosenhagen","Skoglia","Fjellro","Vårheim","Engvoll","Strandly","Måkeberget","Fossli","Kvernvollen","Kveldssol","Bekkedalen","Ravnekollen","Lindetun","Stjernevik","Vestervang","Østervoll","Nordlys","Solsiden","Vikengen","Havblikk","Bergkrystallen","Dalsro","Bøkeskogen","Knausen","Løvenga","Røsslyng","Mellomenga"];
+function districtLabel(s,x,y){return s.districts?.[sectorId(x,y)]||SECTORS.find(d=>d.id===sectorId(x,y))?.name||"Solvik"}
+function generatedOld(a,s){
+ if(!a||a.autoName===false||!TYPES[a.type])return false;
+ if(a.generated07)return true;
+ const name=String(a.name||""),base=districtLabel(s,a.x,a.y)+" "+TYPES[a.type].name.toLowerCase();
+ return name===base||name.startsWith(base+" ")&&/^\d+$/.test(name.slice(base.length+1))||(a.autoName!==false&&a.owner==="county"&&name===TYPES[a.type].name);
+}
+function uniqueBuildingName(s,x,y,type,id=null,used=null){
+ const d=TYPES[type],district=districtLabel(s,x,y),tag=d.name.toLowerCase();
+ const taken=used||new Set([...s.assets,...(s.projects||[]).filter(p=>p.status==="building"&&p.target!==id).map(p=>p.asset),...(s.permits||[]).filter(p=>p.status==="pending").map(p=>({id:p.target,name:p.facilityName})),...(s.region?.requests||[]).filter(p=>p.status==="pending")].filter(a=>a.id!==id).map(a=>String(a.name||"").toLowerCase()));
+ const pool=type==="club"?YOUTH_NAMES:PLACE_NAMES,offset=((x*31+y*17+type.length*13)%pool.length+pool.length)%pool.length;
+ const options=type==="club"?Array.from({length:pool.length},(_,i)=>pool[(i+offset)%pool.length]+" – "+district):[district+" "+tag,...Array.from({length:pool.length},(_,i)=>pool[(i+offset)%pool.length]+" "+tag+" – "+district)];
+ for(let name of options)if(!taken.has(name.toLowerCase()))return name;
+ for(let i=0;i<pool.length;i++)for(let j=0;j<PLACE_NAMES.length;j++){let name=pool[i]+" "+PLACE_NAMES[j]+" "+tag+" – "+district;if(!taken.has(name.toLowerCase()))return name}
+ return district+" "+PLACE_NAMES[offset]+" "+String.fromCharCode(65+x%26)+String.fromCharCode(65+y%26)+" "+tag;
+}
+const GROUPABLE=new Set(["school","secondary","kind","care","club","sports","culture","library"]);
+function serviceSpacing(type){return ({club:7,library:9,school:9,secondary:11,upper:15,museum:12,university:20,care:7,kind:5,sports:7,culture:9,water:7,sewer:7,energy:7})[type]||5}
+function cellDistance(a,b){return Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))}
+function sameServiceNearby(type,x,y){const pt={x,y};return state.assets.some(a=>a.type===type&&assetCells(a).some(c=>cellDistance(c,pt)<serviceSpacing(type)))||municipalProjects().some(p=>p.status==="building"&&p.asset.type===type&&assetCells(p.asset).some(c=>cellDistance(c,pt)<serviceSpacing(type)))||state.permits.some(p=>p.status==="pending"&&p.kind==="facility"&&p.type===type&&cellDistance(p,pt)<serviceSpacing(type))}
+function migrateCivic07(s){
+ if(s.civic07)return;
+ const generated=new Set(s.assets.filter(a=>generatedOld(a,s)).map(a=>a.id)),used=new Set(s.assets.filter(a=>!generated.has(a.id)).map(a=>a.name.toLowerCase()));let renamed=0,merged=0;
+ for(let a of s.assets){if(!generated.has(a.id))continue;let name=uniqueBuildingName(s,a.x,a.y,a.type,a.id,used);if(name!==a.name)renamed++;a.name=name;a.autoName=true;a.generated07=true;used.add(name.toLowerCase())}
+ for(let p of s.projects||[]){if(p.status==="building"&&!p.target&&generatedOld(p.asset,s)){p.asset.name=uniqueBuildingName(s,p.asset.x,p.asset.y,p.asset.type,p.asset.id,used);p.asset.generated07=true;p.asset.autoName=true;used.add(p.asset.name.toLowerCase())}}
+ // Administrative consolidation only: keep every physical site and preserve capacity, staff and budgets.
+ const busy=new Set((s.projects||[]).filter(p=>p.status==="building").map(p=>p.target).filter(Boolean));
+ for(const l of s.market?.listings||[])if(["listed","open","bidding","active"].includes(l.status))busy.add(l.asset);
+ for(const e of s.events||[])if(!e.resolved&&e.asset)busy.add(e.asset);
+ const removed=new Set();
+ for(const a of s.assets){
+  if(removed.has(a.id)||!generated.has(a.id)||!GROUPABLE.has(a.type)||a.owner!=="municipal"||busy.has(a.id)||a.ops?.auto===false)continue;
+  for(const b of s.assets){
+   if(a.id===b.id||removed.has(b.id)||!generated.has(b.id)||b.owner!==a.owner||b.type!==a.type||busy.has(b.id)||b.ops?.auto===false||sectorId(a.x,a.y)!==sectorId(b.x,b.y)||cellDistance(a,b)>2)continue;
+   let cells=[...assetCells(a),...assetCells(b)];if(cells.length>6||!cells.every(c=>[a.id,b.id].includes(s.tiles[c.y*W+c.x].asset)))continue;
+   const ao=a.ops||{...recommendation(a),auto:true},bo=b.ops||{...recommendation(b),auto:true},total=a.capacity+b.capacity;
+   a.branches??=[{name:a.name,x:a.x,y:a.y,capacity:a.capacity}];a.branches.push(...(b.branches||[{name:b.name,x:b.x,y:b.y,capacity:b.capacity}]));
+   a.condition=(a.condition*a.capacity+b.condition*b.capacity)/total;a.age=Math.max(a.age,b.age);a.capacity=total;a.footprint=cells;a.ops={staff:ao.staff+bo.staff,budget:ao.budget+bo.budget,auto:true,last:null};
+   for(let c of cells)s.tiles[c.y*W+c.x].asset=a.id;
+   removed.add(b.id);merged++;
+  }
+ }
+ s.assets=s.assets.filter(a=>!removed.has(a.id));for(let p of s.projects||[])if(p.status==="building"&&p.target){let a=s.assets.find(a=>a.id===p.target);if(a)p.asset.name=a.name}
+ s.civic07={renamed,merged,month:s.month};if(renamed||merged){s.log.unshift({month:s.month,text:"v0.7: "+renamed+" genererte byggnavn fornyet; "+merged+" nærliggende tilbud samordnet som avdelinger. Kapasitet, tomter og vedtatte driftsressurser beholdt."});s.log=s.log.slice(0,100)}
+}
+function planCapacityUpgrade(a,extra,unit,external=false){
+ if(!a||extra<1||a.owner!=="municipal"&&!external||municipalProjects().some(p=>p.status==="building"&&p.target===a.id)||activeListing(a))return false;
+ const d=TYPES[a.type],max=d.capacity*Math.max(3,assetCells(a).length*3);extra=Math.floor(Math.min(extra,max-a.capacity));if(extra<Math.max(1,Math.round(d.capacity*.12)))return false;
+ const fullCost=Math.max(1,buildCost(a.type,extra,a.quality)-d.base*.65),cost=external?fullCost*.18:fullCost;
+ if(!unitSpend(unit,cost))return false;
+ municipalProjects().push({id:state.nextId++,target:a.id,kind:"capacity",asset:{...a,capacity:a.capacity+extra},cells:[],cost,unit,external,status:"building",start:state.month,due:state.month+constructionDuration(a.type,extra)});
+ adminLog(unit,"Utvider "+a.name+" med "+fmt(extra)+" "+d.unit+" (ingen ny dublett).",cost);return true;
+}
+function preferCapacity(type,need,unit){
+ if(!GROUPABLE.has(type)&&!["water","energy","sewer","upper"].includes(type))return false;
+ const d=TYPES[type],p=SERVICE_TYPES[type],extra=Math.max(Math.round(d.capacity*.25),Math.min(d.capacity,Math.ceil(p?need/p[1]:need)));
+ // Expand where the existing offering actually has demand; don't enlarge an empty facility.
+ const candidates=state.assets.filter(a=>a.type===type&&a.owner==="municipal"&&a.ops?.auto!==false&&a.capacity<d.capacity*Math.max(3,assetCells(a).length*3)&&!municipalProjects().some(p=>p.status==="building"&&p.target===a.id)).map(a=>({a,local:localCatchment(a.x,a.y,6).population/Math.max(1,a.capacity)})).sort((a,b)=>b.local-a.local);
+ for(let {a,local} of candidates)if((local>Math.max(3,1/(SERVICE_TYPES[type]?.[0]||.1)*.55)||["water","energy","sewer"].includes(type))&&planCapacityUpgrade(a,extra,unit))return true;
+ return false;
+}
+
+const STUDY_FIELDS=[["health","Helse og omsorg"],["education","Pedagogikk og oppvekst"],["tech","Teknologi og IT"],["business","Økonomi og ledelse"],["culture","Kultur, reiseliv og samfunn"]];
+function educationState(s=state){return s.education??={campuses:[],requests:[],history:[],autoUpper:true,autoHousing:true,lastUpper:-999,lastHousing:-999}}
+function campusAt(x,y,s=state){return educationState(s).campuses.find(c=>c.status!=="cancelled"&&c.cells.some(p=>p.x===x&&p.y===y))}
+function campusAllows(x,y,type){let c=campusAt(x,y);if(!c)return type!=="studenthousing";if(c.x===x&&c.y===y)return type==="university";return ["studenthousing","road","busstop"].includes(type)}
+function campusLand(x,y){let cells=[];for(let yy=Math.max(0,y-3);yy<=Math.min(H-1,y+3);yy++)for(let xx=Math.max(0,x-3);xx<=Math.min(W-1,x+3);xx++){let t=tile(xx,yy);if(isOpen(xx,yy)&&!t.zone&&!t.asset&&!t.road&&siteAvailable(xx,yy))cells.push({x:xx,y:yy})}return cells}
+function studyEnrollment(a){return Math.round(Math.min(a.capacity,Math.max(0,state.pop*.035)*a.capacity/Math.max(a.capacity,state.assets.filter(b=>b.type==="university").reduce((n,b)=>n+b.capacity,0)))*clamp(opQuality(a)/90,.45,1)*(roadAccess(a)>.5?1:.70))}
+function campusUniversity(c){return state.assets.find(a=>a.type==="university"&&a.campusId===c.id)}
+function campusHousing(c){return state.assets.filter(a=>a.type==="studenthousing"&&(a.campusId===c.id||campusAt(a.x,a.y)?.id===c.id))}
+function studentHousingOccupied(a){
+ let c=educationState().campuses.find(c=>c.id===a.campusId)||campusAt(a.x,a.y),u=c&&campusUniversity(c);if(!u||!regionalAssetConfig(a).open)return 0;
+ let houses=campusHousing(c).filter(h=>regionalAssetConfig(h).open).sort((a,b)=>a.id-b.id),demand=studyEnrollment(u)*.68,remaining=demand;
+ for(let h of houses){let n=Math.max(0,Math.min(h.capacity,Math.floor(remaining*clamp(1-(regionalAssetConfig(h).fee-5200)/17000,.25,1))));if(h.id===a.id)return n;remaining-=n}return 0
+}
+function studentDemand(a){let weight=({bar:1.6,restaurant:.5,cinema:.36,shopping:.48,market:.42,culture:.2})[a.type]||0;if(!weight)return 0;
+ return state.assets.filter(u=>u.type==="university"&&cellDistance(u,a)<=10).reduce((n,u)=>n+studyEnrollment(u)*weight*(1-cellDistance(u,a)/11),0)}
+function studyPlacements(a){let students=studyEnrollment(a),fields=a.programs||["education","health","tech"],near=state.assets.filter(b=>cellDistance(a,b)<=12&&b.id!==a.id);let types={health:["care"],education:["school","secondary","kind","club"],tech:["energy","water","sewer","fishplant"],business:["shopping","market","hotel","conference"],culture:["club","museum","cinema","culture","amusement","bar"]};
+ return fields.map(f=>({field:f,students:Math.floor(students/fields.length),placements:Math.min(Math.floor(students/fields.length*.22),Math.floor(near.filter(b=>types[f]?.includes(b.type)&&!b.bankrupt).reduce((n,b)=>n+assetOps(b).staff,0)*.18))}))}
+function requestUniversity(x,y,cap,name){
+ if(state.pop<20000||campusAt(x,y)||tile(x,y).zone||!siteAvailable(x,y)||state.assets.some(a=>a.type==="university"&&cellDistance(a,{x,y})<20))return false;
+ const cells=campusLand(x,y);if(cells.length<6||!cells.some(p=>neighbors(cellKey(p)).some(k=>state.tiles[k].road&&state.tiles[k].road!=="pedestrian")))return false;
+ const cost=buildCost("university",cap)*.18;if(!spend(cost))return false;
+ const e=educationState(),c={id:state.nextId++,x,y,name,cells,status:"application",created:state.month};
+ e.campuses.push(c);e.requests.push({id:state.nextId++,kind:"new",campus:c.id,name,capacity:cap,cost,status:"pending",due:state.month+4});log("Søknad om statlig universitet sendt: "+name);return true;
+}
+function requestStudyExpansion(a,field,extra){
+ let e=educationState(),c=e.campuses.find(c=>c.id===a.campusId);if(!c||e.requests.some(r=>r.campus===c.id&&["pending","building"].includes(r.status))||municipalProjects().some(p=>p.status==="building"&&p.target===a.id))return false;
+ let cost=Math.max(1,buildCost("university",extra)-TYPES.university.base*.65)*.18;if(!spend(cost))return false;
+ for(let r of e.requests.filter(r=>r.campus===c.id&&r.status==="proposal"))r.status="approved";e.requests.push({id:state.nextId++,kind:"expand",campus:c.id,name:a.name,field,capacity:extra,cost,status:"pending",due:state.month+3});log("Søknad om flere studieplasser ved "+a.name);return true
+}
+function campusAccess(c,a){
+ if(roadAccess(a)>.5||!state.admin.units.traffic.auto||state.admin.units.traffic.priority==="savings")return false;
+ let available=new Set(c.cells.filter(p=>siteAvailable(p.x,p.y,null,"studenthousing")).map(cellKey)),goal=new Set(neighbors(cellKey(a)).filter(k=>available.has(k))),q=[],prev=new Map();
+ for(let k of available)if(neighbors(k).some(n=>{let p=point(n);return roadUsable(p.x,p.y)})){q.push(k);prev.set(k,-1)}
+ let path=null;for(let i=0;i<q.length;i++){let k=q[i];if(goal.has(k)){path=[];for(let n=k;n!==-1;n=prev.get(n))path.push(n);break}for(let n of neighbors(k))if(available.has(n)&&!prev.has(n)){prev.set(n,k);q.push(n)}}
+ if(!path?.length||!unitSpend("traffic",path.length*.85))return false;
+ for(let k of path){let t=state.tiles[k];t.road="municipal";t.terrain="grass";t.roadOrigin="campus";t.roadBuilt=state.month}
+ adminLog("traffic","Sikret veiadkomst til "+a.name,path.length*.85);invalidateRegion();return true
+}
+function educationStep(only=false){
+ const e=educationState(),u=state.admin.units.welfare;
+ for(let r of e.requests){let c=e.campuses.find(c=>c.id===r.campus);if(!c)continue;
+  if(r.status==="building"){let p=municipalProjects().find(p=>p.id===r.project);if(p?.status==="complete"){r.status="opened";c.status="open";let a=campusUniversity(c);if(a&&r.field){a.programs??=["education","health","tech"];if(!a.programs.includes(r.field))a.programs.push(r.field)}regionalNews(r.kind==="new"?a.name+" åpner":"Nytt studietilbud ved "+a.name,fmt(a.capacity)+" studieplasser. Studenter gir lokal etterspørsel og praksisbehov.","Utdanning",sectorId(c.x,c.y))}else if(p?.status==="blocked"||p?.status==="cancelled"){r.status="blocked";if(r.kind==="new")c.status="cancelled"}}
+  if(r.status!=="pending"||r.due>state.month)continue;
+  let p=null;
+  if(r.kind==="new"){
+   let a={id:state.nextId++,type:"university",owner:"state",name:r.name,x:c.x,y:c.y,capacity:r.capacity,condition:100,age:0,quality:"normal",maintenance:1,campusId:c.id,programs:["education","health","tech"]};
+   p=queuePublicAsset(a,r.cost);if(p)c.status="building";
+  }else{let a=campusUniversity(c);if(a){p={id:state.nextId++,target:a.id,kind:"capacity",asset:{...a,capacity:a.capacity+r.capacity},cells:[],cost:r.cost,external:true,status:"building",start:state.month,due:state.month+constructionDuration(a.type,r.capacity)};municipalProjects().push(p)}}
+  if(p){r.status="building";r.project=p.id;log(r.name+": statlig samarbeid godkjent, ferdig "+date({month:p.due})+".")}else{r.status="blocked";state.cash+=r.cost;state.fiscal.used=Math.max(0,state.fiscal.used-r.cost);if(r.kind==="new")c.status="cancelled"}
+ }
+ for(let c of e.campuses.filter(c=>c.status==="open")){
+  let a=campusUniversity(c);if(!a||state.month-(c.lastProposal??c.created)<12||studyEnrollment(a)<a.capacity*.86||e.requests.some(r=>r.campus===c.id&&["pending","building","proposal"].includes(r.status)))continue;
+  let field=STUDY_FIELDS.find(f=>!(a.programs||[]).includes(f[0]))?.[0]||STUDY_FIELDS[Math.floor(rng()*STUDY_FIELDS.length)][0];
+  let extra=Math.min(600,Math.max(150,Math.round(a.capacity*.25/50)*50)),cost=Math.max(1,buildCost("university",extra)-TYPES.university.base*.65)*.18;
+  e.requests.push({id:state.nextId++,kind:"proposal",campus:c.id,name:"Studieutvidelse – "+a.name,field,capacity:extra,cost,status:"proposal",month:state.month});c.lastProposal=state.month;
+  regionalNews(a.name+" ønsker flere studieplasser",STUDY_FIELDS.find(f=>f[0]===field)[1]+": forslag om "+fmt(extra)+" plasser. Behandles under Utdanning og campus.","Utdanning",sectorId(c.x,c.y));
+ }
+ if(!u?.auto||u.priority==="savings")return;
+ if(e.autoUpper&&(only||state.month-e.lastUpper>=4)){
+  e.lastUpper=state.month;const need=state.pop*SERVICE_TYPES.upper[0],existing=state.assets.filter(a=>a.type==="upper"),pending=municipalProjects().filter(p=>p.status==="building"&&p.asset.type==="upper"),waiting=state.permits.filter(p=>["facility","facility-extension"].includes(p.kind)&&p.type==="upper"&&p.status==="pending");
+  let cap=existing.reduce((n,a)=>n+a.capacity,0)+pending.reduce((n,p)=>n+p.asset.capacity-(p.target?byId(p.target)?.capacity||0:0),0)+waiting.reduce((n,p)=>n+p.capacity,0);
+  if(cap<need*.92&&!waiting.length){let choices=existing.filter(a=>a.owner==="county"&&a.capacity<2000).sort((a,b)=>localCatchment(b.x,b.y,8).population/b.capacity-localCatchment(a.x,a.y,8).population/a.capacity);let a=choices.find(a=>!municipalProjects().some(p=>p.status==="building"&&p.target===a.id)&&!state.permits.some(p=>p.status==="pending"&&p.target===a.id));
+   if(a&&localCatchment(a.x,a.y,8).population>a.capacity*14){let extra=Math.min(550,2000-a.capacity),cost=Math.max(1,buildCost("upper",extra)-TYPES.upper.base*.65)*.18;if(unitSpend("welfare",cost)){state.permits.push({kind:"facility-extension",type:"upper",target:a.id,x:a.x,y:a.y,capacity:extra,contribution:cost,automatic:true,paidYear:Math.floor(state.month/12),status:"pending",due:state.month+3,name:"Utvidelse av "+a.name});adminLog("welfare","Søker fylket om "+extra+" flere elevplasser ved "+a.name,cost)}}
+   else{let best=null;for(let k=0;k<state.tiles.length;k++){let t=state.tiles[k],pt=point(k);if(t.zone||t.asset||t.road||!neighbors(k).some(j=>state.tiles[j].road&&state.tiles[j].road!=="pedestrian")||!siteAvailable(pt.x,pt.y)||sameServiceNearby("upper",pt.x,pt.y))continue;let score=localCatchment(pt.x,pt.y,7).population;if(!best||score>best.score)best={...pt,score}}
+    if(best&&best.score>=1000){let capacity=Math.min(1200,Math.max(550,Math.ceil((need-cap)/100)*100)),cost=buildCost("upper",capacity)*.18;if(unitSpend("welfare",cost)){state.permits.push({kind:"facility",type:"upper",x:best.x,y:best.y,capacity,contribution:cost,name:"Fylkessamarbeid – "+districtName(best.x,best.y),facilityName:autoBuildingName(best.x,best.y,"upper"),status:"pending",due:state.month+3,automatic:true,paidYear:Math.floor(state.month/12)});adminLog("welfare","Søker fylket om videregående skole med "+fmt(capacity)+" plasser",cost)}}}
+  }
+ }
+ if(e.autoHousing&&(only||state.month-e.lastHousing>=2)){
+  e.lastHousing=state.month;for(let c of e.campuses.filter(c=>c.status==="open")){let a=campusUniversity(c);if(!a)continue;campusAccess(c,a);let cap=campusHousing(c).reduce((n,h)=>n+h.capacity,0)+municipalProjects().filter(p=>p.status==="building"&&p.asset.type==="studenthousing"&&p.asset.campusId===c.id).reduce((n,p)=>n+p.asset.capacity,0);
+   if(cap>=studyEnrollment(a)*.65)continue;
+   let site=c.cells.find(p=>siteAvailable(p.x,p.y,null,"studenthousing")&&neighbors(cellKey(p)).some(k=>state.tiles[k].road)&&!(p.x===c.x&&p.y===c.y));
+   // Short access street inside protected campus, charged to traffic.
+   if(!site&&state.admin.units.traffic.auto&&state.admin.units.traffic.priority!=="savings"){let road=c.cells.find(p=>siteAvailable(p.x,p.y,null,"studenthousing")&&neighbors(cellKey(p)).some(k=>state.tiles[k].road)&&neighbors(cellKey(p)).some(k=>{let q=point(k);return campusAt(q.x,q.y)?.id===c.id&&siteAvailable(q.x,q.y,null,"studenthousing")}));if(road&&unitSpend("traffic",.85)){let t=tile(road.x,road.y);t.road="municipal";t.terrain="grass";t.roadOrigin="campus";adminLog("traffic","Ny campusgate ved "+a.name,.85)}}
+   if(site){let capacity=Math.min(160,Math.max(40,Math.ceil((studyEnrollment(a)*.65-cap)/20)*20)),cost=buildCost("studenthousing",capacity);if(unitSpend("welfare",cost)){let h={id:state.nextId++,...site,type:"studenthousing",campusId:c.id,capacity,owner:"municipal",name:autoBuildingName(site.x,site.y,"studenthousing"),autoName:true,generated07:true,age:0,condition:100,quality:"normal",maintenance:1};queuePublicAsset(h,cost,"welfare");adminLog("welfare","Bygger "+capacity+" studenthybler ved "+a.name,cost)}}
+  }
+ }
+}
+function educationPanel(){
+ let e=educationState(),upper=state.assets.filter(a=>a.type==="upper"),students=state.assets.filter(a=>a.type==="university").reduce((n,a)=>n+studyEnrollment(a),0),houses=state.assets.filter(a=>a.type==="studenthousing");
+ $("#main").innerHTML='<section class="panel"><h2>Utdanning og campus</h2><div class="row"><span>Videregående elevplasser</span><b>'+fmt(upper.reduce((n,a)=>n+a.capacity,0))+' / '+fmt(state.pop*SERVICE_TYPES.upper[0])+'</b></div><div class="row"><span>Universitetsstudenter</span><b>'+fmt(students)+'</b></div><div class="row"><span>Utleide studenthybler</span><b>'+fmt(houses.reduce((n,a)=>n+studentHousingOccupied(a),0))+' / '+fmt(houses.reduce((n,a)=>n+a.capacity,0))+'</b></div><p>Fylket finansierer videregående og staten universitet. Kommunen bidrar med tomt, medfinansiering, infrastruktur og studentboliger. Tallene er simulerte.</p><div class="actions">'+button("Planlegg universitet","university","primary")+button("Mandat for utdanning","edu-mandate")+button("Plasser studentboliger","studenthousing")+'</div></section><section class="panel"><h3>Campusområder</h3>'+(e.campuses.filter(c=>c.status!=="cancelled").map(c=>{let a=campusUniversity(c);return '<div class="grant-row"><div><b>'+esc(c.name)+'</b><p>'+c.cells.length+' reserverte ruter · '+(a?fmt(studyEnrollment(a))+" studenter":"Planlagt")+'</p></div>'+button(a?"Åpne campus":"Vis på kart",a?"campus-"+a.id:"loc-"+c.id)+'</div>'}).join("")||'<p class="sub">Ingen campus planlagt. Velg en uregulert tomt ved et eksisterende veinett med minst seks ledige landruter i nærheten.</p>')+'</section><section class="panel"><h3>Søknader og samarbeid</h3>'+[...e.requests,...state.permits.filter(p=>["facility","facility-extension"].includes(p.kind)&&p.type==="upper")].slice(-30).reverse().map(r=>'<div class="grant-row"><div><b>'+esc(r.name)+'</b><p>'+({proposal:"Ønske – krever vedtak",pending:"Til behandling",building:"Under bygging",opened:"Åpnet",approved:"Godkjent",denied:"Avslått",blocked:"Blokkert"}[r.status]||r.status)+'</p></div>'+kr(r.cost||r.contribution||0)+'</div>').join("")+'</section>';
+ hook(v=>{if(v==="university"||v==="studenthousing"){setTool("facility",v);return}if(v==="edu-mandate"){form("Mandat for utdanning",check("Søk fylket om flere videregående plasser automatisk","upper",e.autoUpper)+check("Bygg studentboliger ved behov automatisk","homes",e.autoHousing),"Vedta",f=>{e.autoUpper=f.has("upper");e.autoHousing=f.has("homes");educationStep(true);save();closeModal();render()});return}if(v.startsWith("campus-"))educationCampusDialog(byId(+v.slice(7)));if(v.startsWith("loc-")){let c=e.campuses.find(c=>c.id===+v.slice(4));if(c)locateCampus(c)}},$("#main"))
+}
+function locateCampus(a){selected={x:a.x,y:a.y};tab="map";tool="inspect";pan={x:(W/2-a.x-.5)*matrix.cell,y:(H/2-a.y-.5)*matrix.cell};closeModal();render()}
+function educationCampusDialog(a){
+ if(!a)return;let c=educationState().campuses.find(c=>c.id===a.campusId),proposal=educationState().requests.find(r=>r.campus===c?.id&&r.status==="proposal"),students=studyEnrollment(a),houses=c?campusHousing(c):[],placements=studyPlacements(a),sum=placements.reduce((n,p)=>n+p.placements,0);
+ modal(a.name,'<span class="pill">Statlig universitet</span><div class="row"><span>Studenter / kapasitet</span><b>'+fmt(students)+' / '+fmt(a.capacity)+'</b></div><div class="row"><span>Praksisplasser i nærområdet</span><b>'+fmt(sum)+'</b></div><div class="row"><span>Utleide studenthybler</span><b>'+fmt(houses.reduce((n,h)=>n+studentHousingOccupied(h),0))+' / '+fmt(houses.reduce((n,h)=>n+h.capacity,0))+'</b></div><h3>Studieretninger</h3>'+placements.map(p=>'<div class="row"><span>'+esc(STUDY_FIELDS.find(f=>f[0]===p.field)?.[1]||p.field)+'</span><b>'+fmt(p.students)+' stud. · '+fmt(p.placements)+' praksis</b></div>').join("")+(proposal?'<section class="panel"><h3>Universitetets ønske</h3><p>'+esc(STUDY_FIELDS.find(f=>f[0]===proposal.field)[1])+' · '+fmt(proposal.capacity)+' nye studieplasser · kommunal andel '+kr(proposal.cost)+'</p><div class="actions">'+button("Støtt søknaden","approve-study","primary")+button("Avslå","deny-study")+'</div></section>':"")+'<p class="sub">Studentene øker etterspørselen ved butikker, kinoer, restauranter og studentbarer i nærheten. Praksisplasser avhenger av faktiske ansatte i relevante virksomheter. Campusarealet er reservert mot vanlig utbygging.</p><div class="actions">'+button("Søk om fag og studieplasser","studies","primary")+button("Vis på kart","locate")+button("Eiendomsinformasjon","property")+'</div>');
+ hook(v=>{if(v==="approve-study"&&proposal){if(!requestStudyExpansion(a,proposal.field,proposal.capacity)){toast("Ikke nok midler eller pågående søknad.");return}proposal.status="approved";save();educationCampusDialog(a);render();return}if(v==="deny-study"&&proposal){proposal.status="denied";save();educationCampusDialog(a);render();return}if(v==="locate")locateCampus(a);if(v==="property")assetDetailStandard(a);if(v==="studies"){form("Samarbeidsforslag – "+a.name,selectField("Studieretning","field",STUDY_FIELDS,"business")+field("Ekstra studieplasser","extra",300,"number",100,3000,50)+'<p>Kommunen medfinansierer 18 % av beregnet investering. Staten eier og drifter universitetet. Behandling og byggeperiode tar tid.</p>',"Send søknad",f=>{if(!requestStudyExpansion(a,String(f.get("field")),+f.get("extra"))){toast("Sjekk fri ramme og pågående søknader.");return}save();closeModal();render();toast("Søknad sendt til staten.")})}},$("#modalBody"))
+}
+
+function cleanupRoadFurniture(removeStopId=null){
+ let oldParking=state.parking.length,oldStops=state.stops.length;
+ state.parking=state.parking.filter(p=>tile(p.x,p.y)?.road==="municipal");
+ // Terminal stops may be placed on the bus-station footprint itself.
+ state.stops=state.stops.filter(s=>s.id!==removeStopId&&roadUsable(s.x,s.y));
+ const ids=new Set(state.stops.map(s=>s.id));let rerouted=0,interrupted=0;
+ for(let r of state.routes){let prev=r.stops.length;r.stops=r.stops.filter(id=>ids.has(id));let invalid=prev!==r.stops.length||r.interrupted||!r.path?.length||r.path.some(p=>!roadUsable(p.x,p.y));if(!invalid||r.interrupted&&prev===r.stops.length&&r.stops.length<2)continue;
+  let path=r.stops.length>=2?routePath(r.stops):null;
+  if(path?.length>=2){r.path=path;r.interrupted=false;rerouted++}else{if(!r.interrupted)interrupted++;r.path=[];r.interrupted=true}
+ }
+ const removed=oldParking-state.parking.length+oldStops-state.stops.length;if(removed||rerouted||interrupted){invalidateRegion();invalidateCatchment();if(removed||interrupted)log("Samferdsel: "+(oldParking-state.parking.length)+" parkeringsfelt og "+(oldStops-state.stops.length)+" holdeplasser fjernet; "+rerouted+" ruter omlagt, "+interrupted+" uten sammenhengende trasé.")}
+ return {removed,rerouted,interrupted}
+}
