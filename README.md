@@ -1,3 +1,28 @@
+# Kommune-Norge v0.11.0 – tryggere lagring og kommuneprofil
+
+Original norsk kommunesimulator. Ingen reklamer, fortsatt offline etter at alle spillfiler er hentet.
+
+## Før oppdatering
+1. Eksporter aktiv kommune til JSON i eksisterende app. Behold filen separat.
+2. Pakk ut ZIP og last opp **alle** filene i samme GitHub-repo (main / root), inkludert nye storage11.js, v11.js og version.json. Ikke slett appen, ikke slett nettstedsdata.
+3. Vent på grønn GitHub Pages-deploy. Åpne nettstedet med nett og åpne appen på nytt. Versjon på kartet skal vise v0.11.0.
+4. Eldre spillplasser migreres til IndexedDB uten å fjerne eldre localStorage. Automatisk tid pauses på migrering/import. Dersom den gamle spillplassen er utdatert, importer den seneste eksporterte JSON-filen.
+5. Innstillinger → Lagre nå. Kontroller bekreftet lagring, dato og innbyggere; åpne igjen før videre spilling.
+
+## Nytt i v0.11
+- Komprimerte, separate spillplasser med atomisk skriving, lokal forrige lagring og migreringskopi. JSON-eksport er fortsatt lesbar og kompatibel med importen. Ved feil pauses automatisk tid. Ved annen aktiv fane som lagrer nyere spill, avvises en eldre skriving. Nettleserlagring kan fortsatt bli fjernet, eksport er viktig.
+- Kommuneprofil: navn, initialer, enkle våpenmotiv, farge, kompakt UI og lett kartgrafikk.
+- Flytt kommunale bygg med Flytt-knappen i kartets høyre hjørne, dra og slipp. Ledig areal og vei på ny tomt kreves. Gammel adresse er i drift frem til ferdigstillelse. Navn, ID, bemanning og kapasitet beholdes. Ikke alle spesialbygg eller privat/fylkes/statlig eiendom kan flyttes. Kan avbrytes fra prosjektoversikten.
+- Skyveknapp og manuelt tallfelt for etatsrammer og individuelle driftsbudsjett. Midlertidige rammer kan vare 3, 6, 12 eller 24 måneder.
+- Etatene viser faktisk siste månedsaktivitet, prosjekter og driftsregnskap for egne bygg. Ny manuell vurdering kan startes.
+- Søk og sideinndeling for eiendommer og bussruter. Kompakt kart og valgfri lett grafikk, færre unødvendige karttegn og animasjoner. Færre gjentakende busskapasitetssaker og privat energiproduksjon fortsatt tilgjengelig i forsyningsmodellen.
+- Hurtigere prognoseberegninger ved flere like virksomheter; simuleringen kan fortsatt bruke flere sekunder per måned i svært store byer.
+
+## Testet
+JavaScript-syntaks, modellkjøring med stor eksportert kommune (512 658 innbyggere, 522 bygg, 201 bussruter), komprimering/dekomprimering og migreringslogikk med simulert database, simulert lagringsfeil, prosjektflytting og meny-/kartkjøring i testmiljø. Ikke testet på fysisk iPhone eller med en faktisk Safari/IndexedDB-instans; sjekk bekreftet lagring før du fortsetter.
+
+---
+
 # Kommune-Norge v0.10.0 – levende by, privat næringsliv og regionale tjenester
 
 Original norsk kommune- og bybyggingssimulator for mobil og PC. Alle pengestrømmer, bedrifter, avtaler og hendelser er fiktiv spillsimulering. Ingen reklame, eksterne datatjenester eller virkelige kjøp.

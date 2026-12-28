@@ -25,7 +25,7 @@
 </style>
 </head>
 <body>
-<div id="startup09" role="status" aria-live="polite"><div class="bootcard"><img src="icon-192.png" alt="Kommune-Norge"><h1>Kommune-Norge</h1><p class="bootversion">v0.10.0</p><div id="bootTrack09" role="progressbar" aria-label="Oppstart" aria-valuemin="0" aria-valuemax="100" aria-valuenow="5"><div id="bootFill09"></div></div><div id="bootLine09"><span id="bootStage09">Starter spillet …</span><b id="bootPercent09">5 %</b></div><p id="bootTip09">Tips: Du kan velge favoritter i kommunemenyen.</p><button type="button" id="bootRetry09" hidden onclick="location.reload()">Prøv på nytt</button></div></div>
+<div id="startup09" role="status" aria-live="polite"><div class="bootcard"><img src="icon-192.png" alt="Kommune-Norge"><h1>Kommune-Norge</h1><p class="bootversion">v0.11.0</p><div id="bootTrack09" role="progressbar" aria-label="Oppstart" aria-valuemin="0" aria-valuemax="100" aria-valuenow="5"><div id="bootFill09"></div></div><div id="bootLine09"><span id="bootStage09">Starter spillet …</span><b id="bootPercent09">5 %</b></div><p id="bootTip09">Tips: Du kan velge favoritter i kommunemenyen.</p><button type="button" id="bootRetry09" hidden onclick="location.reload()">Prøv på nytt</button></div></div>
 <script>
 (function(){var get=function(id){return document.getElementById(id)},finished=false,failed=false;
 window.bootProgress09=function(n,t){if(finished||failed)return;get("bootFill09").style.width=n+"%";get("bootPercent09").textContent=n+" %";get("bootStage09").textContent=t;get("bootTrack09").setAttribute("aria-valuenow",n)};
@@ -45,7 +45,7 @@ setTimeout(function(){if(!finished&&!failed){get("bootTip09").textContent="Oppst
     <div class="town"><div class="town-icon">KN</div><div><strong id="townName">Solvik kommune</strong><small id="date">Januar 2027</small></div></div>
     <div class="time-controls"><button id="play" aria-label="Spill automatisk" title="Spill automatisk">▶</button><button id="speed" title="Spillhastighet">1×</button><button id="next" aria-label="Neste måned" title="Neste måned"><span>Neste</span> ›</button><button id="saveMenu" aria-label="Lagring og innstillinger" title="Lagring og innstillinger">☰</button></div>
   </div>
-  <div id="metrics" class="hud-metrics"></div><div class="progress-hud"><button id="levelBadge" class="level-badge" title="Nivå og utfordringer">Lv. 1 · ◈ 6</button><button id="hudAlert" hidden class="hud-alert"></button></div>
+  <div id="metrics" class="hud-metrics"></div><div class="progress-hud"><button id="levelBadge" class="level-badge" title="Nivå og utfordringer">Lv. 1 · ◈ 6</button><button id="saveFailure11" class="hud-alert" hidden>⚠ Lagring feilet</button><button id="hudAlert" hidden class="hud-alert"></button></div>
 </header>
 <div class="map-actions">
  <button id="zoomIn" aria-label="Zoom inn" title="Zoom inn">+</button>
@@ -54,6 +54,7 @@ setTimeout(function(){if(!finished&&!failed){get("bootTip09").textContent="Oppst
  <button id="layerToggle" aria-label="Kartlag" title="Kartlag">▧</button>
  <button id="minimapToggle" aria-label="Oversiktskart" title="Oversiktskart">▦</button>
  <button id="demolishQuick" aria-label="Riv eller fjern på kartet" aria-pressed="false" title="Riv / fjern"><span aria-hidden="true">⌫</span><small>Riv</small></button>
+ <button id="moveQuick" aria-label="Flytt bygg" aria-pressed="false" title="Flytt bygg"><span>✥</span><small>Flytt</small></button>
  <button id="undoQuick" aria-label="Angre siste kartendring" title="Angre siste kartendring" hidden>↶</button>
 </div>
 <div id="minimapWrap" hidden><canvas id="minimap" aria-label="Oversiktskart. Trykk for å flytte hovedkartet."></canvas></div>
@@ -84,6 +85,6 @@ setTimeout(function(){if(!finished&&!failed){get("bootTip09").textContent="Oppst
 </section>
 <div id="toast" role="status" aria-live="polite"></div>
 <dialog id="dialog"><div class="modal-head"><h2 id="modalTitle"></h2><button id="modalClose" aria-label="Lukk">×</button></div><div id="modalBody"></div></dialog>
-<script src="data.js" defer></script><script src="systems.js" defer></script><script src="finance.js" defer></script><script src="townmodel.js" defer></script><script src="regional.js" defer></script><script src="v08.js" defer></script><script src="v09.js" defer></script><script src="v10.js" defer></script><script src="game.js" defer></script>
+<script src="data.js" defer></script><script src="systems.js" defer></script><script src="finance.js" defer></script><script src="townmodel.js" defer></script><script src="regional.js" defer></script><script src="v08.js" defer></script><script src="v09.js" defer></script><script src="v10.js" defer></script><script src="storage11.js" defer></script><script src="v11.js" defer></script><script src="game.js" defer></script>
 </body>
 </html>
