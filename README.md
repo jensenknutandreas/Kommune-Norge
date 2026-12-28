@@ -1,12 +1,30 @@
-# Kommune-Norge v0.8.0 – byutvikling, boligpolitikk og langsiktige investeringer
+# Kommune-Norge v0.9.0 – beredskap, investeringer og lokal utvikling
 
-Original norsk kommune- og bybyggingssimulator for mobil og PC. Ingen annonser, kjøp i appen eller eksterne datatjenester. Alle økonomiske og demografiske beregninger er forenklede spillmodeller.
+Original norsk kommune- og bybyggingssimulator for mobil og PC. Ingen annonser, kjøp i appen eller eksterne datatjenester. Alle inntekter, utgifter, hendelser og finansielle verdier er simulerte.
 
-## Oppdatering uten å begynne på nytt
-1. Åpne det eksisterende spillet og velg ☰ → Eksporter lagring på enheten du spiller på. Behold JSON-filen privat.
-2. Pakk ut ZIP-en. Last opp alle 14 filene direkte til roten av det samme GitHub-prosjektet. Velg Commit changes. Vent på at GitHub Pages er ferdig.
-3. Åpne appen mens du er på nett. Lukk den og åpne igjen hvis den viser en eldre versjon. Datoen skal vise v0.8.0.
-4. Ikke slett appen eller nettstedsdata. Lagringsnøkler og kartkoordinater er uendret. Ved migrering forsøker spillet å ta en lokal kopi av den gamle lagringen; eksport til fil anbefales likevel. Import erstatter den aktive lagringen.
+## Slik oppdaterer du uten å begynne på nytt
+
+1. Åpne eksisterende spill på enheten du spiller på og eksporter lagringen fra ☰. Behold JSON-filen privat.
+2. Pakk ut ZIP-en. Last opp alle 15 filene direkte til roten av samme GitHub-prosjekt, og velg Commit changes.
+3. Vent på at GitHub Pages er ferdig. Åpne appen på nett, lukk den helt og åpne igjen om nødvendig. Kontroller at versjonen ved datoen er v0.9.0.
+4. Ikke slett appen eller nettstedsdata. Lagringsnøklene og kartkoordinatene er bevart. En lokal migreringskopi opprettes når mulig. Import erstatter aktiv lagring.
+
+## Nytt i v0.9.0
+
+- **Oppstart:** logo, fremdriftsindikator med faktiske oppstartsetapper og statusmeldinger. Ved oppstartsfeil vises hjelp med ny innlasting, uten å slette data. Prosenten beskriver etapper, ikke antall nedlastede byte.
+- **Navigasjon:** seks hovedgrupper i Kommune, søk, snarveier, favoritter og tilbakeknapp. Bygg og reguler er sortert i temagrupper, blant annet utdanning og beredskap. Kompaktere oppsett og mer konsistente knapper.
+- **Etatsbudsjetter:** samlet rask budsjettjustering, anbefalinger, endring i ramme og umiddelbar ny vurdering ved vedtatt endring. Midlertidig høyere ramme i seks måneder. Etater kan bare sette i gang tiltak som behov, myndighet, midler og tilgjengelige plasseringer faktisk tillater.
+- **Beredskap:** ny direktør, brannstasjoner, legevakter, politistasjoner, ambulansestasjoner og sykehus. Stasjoner, ansatte og kjøretøy, unike kallesignaler, patrulje, simulert responstid, utrykninger langs veinett og konsekvenser for berørte bydeler. Automatisk behovsstyrt utbygging og drift innen delegert mandat og rammer. Statlige og regionale tilbud håndteres gjennom forenklede samarbeidsavtaler.
+- **Fond og reserver:** separate saldi, krisereserver, månedlig automatisk avsetning og simulerte investeringer med svingende verdi. Innskudd tas fra tilgjengelig kasse; fondspenger bokføres ikke samtidig som disponible kontanter.
+- **Lokale tilskudd:** opprett egne ordninger for blant annet fritidsklubb, kunst, kultur og idrett. Årsrammer, maksimum per søknad, bydel, prosjektvarighet og delegert behandling. Utbetalte prosjekter får registrerte aktiviteter, besøkstall og lokale effekter. Følg rapporter fra tilskuddsoversikten og bydelene.
+- **Utfordringer:** nye mål for beredskap, reserver og gjennomførte lokaltiltak.
+- **Kontinuitet:** eksisterende kommune, kart, bygninger, tidligere tiltak og lagring migreres. Eldre spillmekanikk er videreført.
+
+## Testing og begrensninger
+
+Syntaks, migrering av eksisterende storby, oppstartskode, fondsoverføringer, lokale tilskudd, midlertidige budsjetter, automatiske beredskapsprosjekter, kallesignaler, veiforbindelse ved utrykning og lagring er testet. Simulasjon av tolv måneder i en eldre storby og 24 måneder i en ny kommune er gjennomført. Det er ikke kjørt en full ende-til-ende-test i en faktisk iPhone-nettleser. Store kommuner kan fortsatt kreve tid til simulering og karttegning. Beredskap og fond er spillmodeller, ikke fullstendige virkelighets-, juridiske eller investeringsmodeller. Behold en eksportert sikkerhetskopi før oppdatering.
+
+## Tidligere oppdateringer
 
 ## Nytt i v0.8.0
 - **Boligpolitikk og utbygging:** private utbyggere foreslår konkrete boligprosjekter i bydelene. Lilla tomter på kartet viser hvor de ønsker å bygge. Åpne avtalen, vurder faktisk antall boliger, total investering og ønsket kommunal medfinansiering. Du kan godkjenne, forhandle eller avslå. Byggearbeidet vises på kartet og private boliger åpner etter byggetiden. Se tidligere avtaler i bydelen. Du kan også be om et forslag selv.

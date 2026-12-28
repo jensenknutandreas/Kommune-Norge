@@ -10,8 +10,32 @@
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
 <title>Kommune-Norge</title>
+<style>
+#startup09{position:fixed;inset:0;z-index:200;background:radial-gradient(ellipse at 50% 34%,#2d655c,#132f36 80%);color:#eef7ed;display:flex;align-items:center;justify-content:center;padding:28px;padding-top:max(28px,env(safe-area-inset-top));font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+#startup09[hidden]{display:none!important}
+#startup09 .bootcard{width:min(340px,100%);text-align:center;position:relative}
+#startup09 img{width:96px;height:96px;border:1px solid #95cbbb55;border-radius:25px;box-shadow:0 12px 40px #0d202852;background:#2d625a}
+#startup09 h1{font-weight:820;font-size:29px;line-height:1.1;letter-spacing:-1px;margin:20px 0 2px}
+#startup09 .bootversion{font-size:13px;color:#abd0c0;margin:0 0 44px}
+#bootTrack09{height:7px;background:#ffffff20;border-radius:20px;overflow:hidden}
+#bootFill09{height:100%;width:5%;background:#b8e5a7;border-radius:20px;transition:width .28s ease}
+#bootLine09{display:flex;justify-content:space-between;gap:12px;margin:11px 0;color:#d3e6da;font-size:12px;text-align:left}
+#bootTip09{font-size:12px;color:#bcd4c9;margin:32px 0 0;line-height:1.4}
+#bootRetry09{background:#e2f1db;color:#16483e;border:0;border-radius:10px;margin-top:16px;padding:12px 18px;font:600 14px inherit}
+</style>
 </head>
 <body>
+<div id="startup09" role="status" aria-live="polite"><div class="bootcard"><img src="icon-192.png" alt="Kommune-Norge"><h1>Kommune-Norge</h1><p class="bootversion">v0.9.0</p><div id="bootTrack09" role="progressbar" aria-label="Oppstart" aria-valuemin="0" aria-valuemax="100" aria-valuenow="5"><div id="bootFill09"></div></div><div id="bootLine09"><span id="bootStage09">Starter spillet …</span><b id="bootPercent09">5 %</b></div><p id="bootTip09">Tips: Du kan velge favoritter i kommunemenyen.</p><button type="button" id="bootRetry09" hidden onclick="location.reload()">Prøv på nytt</button></div></div>
+<script>
+(function(){var get=function(id){return document.getElementById(id)},finished=false,failed=false;
+window.bootProgress09=function(n,t){if(finished||failed)return;get("bootFill09").style.width=n+"%";get("bootPercent09").textContent=n+" %";get("bootStage09").textContent=t;get("bootTrack09").setAttribute("aria-valuenow",n)};
+window.bootReady09=function(){finished=true;get("startup09").hidden=true};
+window.bootError09=function(msg){if(finished)return;failed=true;get("bootStage09").textContent=msg;get("bootPercent09").textContent="";get("bootRetry09").hidden=false;get("bootTip09").textContent="Ikke slett appen eller nettstedsdata. En ny innlasting sletter ikke kommunens lagring."};
+var tips=["Tips: Du kan velge favoritter i kommunemenyen.","Tips: Sett en årsramme og la direktørene bygge etter behov.","Tips: Se aktive oppdrag på beredskapskartet.","Tips: Ta en sikkerhetskopi før hver oppdatering."],i=0;var t=setInterval(function(){if(finished||failed){clearInterval(t);return}get("bootTip09").textContent=tips[++i%tips.length]},4500);
+window.addEventListener("error",function(e){if(!finished&&(e.error||e.target&&e.target.tagName==="SCRIPT"))window.bootError09("Oppstarten ble avbrutt. Prøv på nytt.")},true);
+setTimeout(function(){if(!finished&&!failed){get("bootTip09").textContent="Oppstarten tar litt tid. Du kan prøve på nytt uten å slette lagringen.";get("bootRetry09").hidden=false}},25000)
+})();
+</script>
 <div id="world" aria-label="Spillekart">
   <canvas id="map" aria-label="Kart. Dra for å flytte, knip for å zoome. Velg verktøy for å bygge."></canvas>
   <div class="world-vignette"></div>
@@ -55,11 +79,11 @@
 </nav>
 <div id="sheetBackdrop" hidden></div>
 <section id="sheet" class="sheet" aria-label="Kommuneadministrasjon" hidden>
- <div class="sheet-top"><button id="sheetHome" title="Tilbake">‹</button><strong id="sheetTitle">Kommune</strong><button id="sheetClose" aria-label="Lukk">×</button></div>
+ <div class="sheet-top"><button id="sheetHome" title="Tilbake">‹</button><strong id="sheetTitle">Kommune</strong><button id="favorite09" aria-label="Legg til favoritt" hidden>☆</button><button id="sheetClose" aria-label="Lukk">×</button></div>
  <main id="main"></main>
 </section>
 <div id="toast" role="status" aria-live="polite"></div>
 <dialog id="dialog"><div class="modal-head"><h2 id="modalTitle"></h2><button id="modalClose" aria-label="Lukk">×</button></div><div id="modalBody"></div></dialog>
-<script src="data.js" defer></script><script src="systems.js" defer></script><script src="finance.js" defer></script><script src="townmodel.js" defer></script><script src="regional.js" defer></script><script src="v08.js" defer></script><script src="game.js" defer></script>
+<script src="data.js" defer></script><script src="systems.js" defer></script><script src="finance.js" defer></script><script src="townmodel.js" defer></script><script src="regional.js" defer></script><script src="v08.js" defer></script><script src="v09.js" defer></script><script src="game.js" defer></script>
 </body>
 </html>

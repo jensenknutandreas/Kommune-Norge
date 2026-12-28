@@ -548,7 +548,7 @@ function drawRail(c,circle,cell){if(cell<5)return;
 }
 // Local issues and local results stay attached to the affected district.
 function districtEffects(s=state){s.districtEffects??=[];return s.districtEffects}
-function districtModifier(x,y){return districtEffects().filter(e=>e.sector===sectorId(x,y)&&e.until>state.month).reduce((n,e)=>n+e.business,0)}
+function districtModifier(x,y){return districtEffects().filter(e=>e.sector===sectorId(x,y)&&e.until>state.month).reduce((n,e)=>n+e.business,0)+communityImpact09(sectorId(x,y)).trade}
 function regionalIssue(){
  const ds=SECTORS.filter(s=>state.progress.unlocked.includes(s.id)).map(s=>{const homes=state.tiles.filter((t,k)=>t.zone==="residential"&&t.level>0&&sectorId(k%W,Math.floor(k/W))===s.id).length;return {s,homes}}).filter(d=>d.homes>=6);
  if(!ds.length||state.events.some(e=>e.kind==="district"&&(!e.resolved||state.month-e.month<7)))return false;
@@ -742,6 +742,7 @@ function laborMarket(){
  if(t.zone==="industry"){let n=t.level*94;d.jobs+=n;industry+=n}}
  let structural=laborState().baseJobs,publicJobs=0,venueJobs=0;
  for(let a of state.assets){let n=a.bankrupt||(a.owner==="private"&&a.business?.open===false)?0:Math.round(assetOps(a).staff+(a.business?.open===false?0:parkStats(a).staff)),d=districts[sectorId(a.x,a.y)];if(d){d.jobs+=n;let h=housingLevel(a);d.homes+=h;homes+=h}if(BUSINESS[a.type]||a.owner==="private")venueJobs+=n;else publicJobs+=n}
+ for(let j of localGrantJobs09()){let d=districts[j.id];if(d){d.jobs+=j.jobs;venueJobs+=j.jobs}}
  let busJobs=state.routes.filter(r=>r.active).reduce((n,r)=>n+r.buses*2,0);
  let workforce=Math.round(state.pop*.52);
  let weighted=Object.values(districts).reduce((n,d)=>n+d.homes*regionWeight(d.id),0);for(let d of Object.values(districts)){d.population=Math.round(state.pop*d.homes*regionWeight(d.id)/Math.max(1,weighted));d.workers=Math.round(workforce*d.homes*regionWeight(d.id)/Math.max(1,weighted));d.jobs=Math.round(d.jobs+structural*regionBaseShare(d.id,d.homes,homes));d.gap=Math.max(0,d.workers-d.jobs)}
