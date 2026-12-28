@@ -88,3 +88,14 @@ dialog{max-height:calc(90dvh - var(--safe-bottom) - var(--safe-top));margin:auto
 .layer-legend{top:calc(150px + var(--safe-top))}
 @media(max-width:600px){.layer-legend{top:calc(133px + var(--safe-top))}}
 @media(orientation:landscape) and (max-height:500px){.map-actions{top:calc(95px + var(--safe-top))}.map-actions button{height:34px;width:34px}.layer-legend{top:calc(100px + var(--safe-top))}}
+
+/* Quick demolition: accessible directly from the map and the selection inspector. */
+#demolishQuick{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:0;line-height:1;background:#513b37ed;border-color:#d38b76a0}
+#demolishQuick span{font-size:20px;line-height:1}
+#demolishQuick small{font-size:10px;font-weight:800;line-height:1.1;margin-top:2px}
+#demolishQuick.active{background:#a63829;border-color:#ffceaa;box-shadow:0 0 0 2px #fff0c5,0 3px 10px #34170d55}
+#undoQuick{background:#187264}
+#tileInfo .quick-removal{margin:4px 0 8px}
+#tileInfo .quick-danger{border:1px solid #ba5c48;background:#fff1eb;color:#992e20;font-weight:750;min-height:41px}
+#tileInfo .district-summary{border-bottom:0;border-top:1px solid #cbdad3;margin:12px 0 0;padding:10px 0 0}
+@media(orientation:landscape) and (max-height:500px){.map-actions{gap:3px}.map-actions button{width:32px;height:31px}#demolishQuick span{font-size:16px}#demolishQuick small{font-size:9px}}

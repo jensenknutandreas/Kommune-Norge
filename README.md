@@ -1,11 +1,17 @@
-# Kommune-Norge v0.6 – levende bydeler og regional utvikling
+# Kommune-Norge v0.6.1 – levende bydeler og regional utvikling
 Original norsk kommune- og bybyggingssimulator, tilpasset mobil. Ingen reklame, kjøp i appen eller ekstern database. Alle beløp, innbyggerbehov og driftsresultater er simulerte.
 
 ## Oppdatering
 1. Åpne det eksisterende spillet og velg ☰ > Eksporter lagring på enheten du spiller på. Behold JSON-filen som sikkerhetskopi.
 2. Pakk ut ZIP-en og last opp alle 13 filene til roten av det samme GitHub-prosjektet. Commit changes og vent til GitHub Pages er ferdig.
-3. Åpne spillet mens du er på nett. Lukk det og åpne igjen hvis gammel versjon vises. Månedslinjen øverst skal vise v0.6.
+3. Åpne spillet mens du er på nett. Lukk det og åpne igjen hvis gammel versjon vises. Månedslinjen øverst skal vise v0.6.1.
 4. Ikke slett appen eller nettstedsdata. Samme lagringsnøkler og samme nettadresse brukes. v0.3/v0.4/v0.4.1-lagringer på 72 × 54 kart migreres til 162 × 126 uten flytting av eksisterende koordinater, og gamle v0.1/v0.2-lagringer støttes også. Import av sikkerhetskopi erstatter aktiv lagring.
+
+## Nytt i v0.6.1
+- Riveknapp merket **Riv** på høyre side av kartet. Trykk én gang for rivemodus, trykk på et felt eller dra over flere. Trykk knappen igjen eller Ferdig for å avslutte.
+- Velg en vei eller bygning på kartet og trykk Fjern veien / Riv bygget direkte fra informasjonsruten. Kostnaden står på knappen. Bydelens statistikk ligger nå under det valgte objektet.
+- Riv / fjern ligger også først i både Veier- og Bygg-menyene. Engangsbekreftelse viser pris, kartfelt, eventuelle bygg og berørte bussruter; du kan angre fra kartet før neste spillmåned. Eierskap og pågående prosjekter er fortsatt beskyttet.
+- Ingen endring av lagringsformat eller spilløkonomi. Alle v0.6-funksjonene følger med.
 
 ## Nytt i v0.6
 - **Bydelsinnsikt:** Trykk på en kartblokk og åpne Bydelsinnsikt, eller velg Kommune > Bydelsinnsikt. Se lokal tilfredshet, befolkning, boligkapasitet, boligpriser og husleie, aldersgrupper, jobber, arbeidsledighet, pendlerstrømmer, reisetid, kollektivdekning, skole-, barnehage-, omsorgs- og fritidsdekning, forsyning, natur og turisme. Hver bydel registrerer utviklingen måned for måned.
