@@ -1,3 +1,29 @@
+# Kommune-Norge v0.10.0 – levende by, privat næringsliv og regionale tjenester
+
+Original norsk kommune- og bybyggingssimulator for mobil og PC. Alle pengestrømmer, bedrifter, avtaler og hendelser er fiktiv spillsimulering. Ingen reklame, eksterne datatjenester eller virkelige kjøp.
+
+## Oppdatering uten å starte på nytt
+1. Eksporter spillet fra ☰ og behold JSON-kopien privat.
+2. Pakk ut ZIP-filen og last opp alle 16 filene direkte i roten av eksisterende GitHub-prosjekt. Velg Commit changes.
+3. Vent til GitHub Pages er ferdig. Åpne spillet med internett tilgjengelig, lukk og åpne igjen om nødvendig. Datoen skal vise **v0.10.0**.
+4. Ikke slett appen eller nettstedsdata. Lagringsnøkler og kartkoordinater er bevart. Oppstart forsøker å ta migreringskopi automatisk; behold likevel egen eksport.
+
+## Nytt i v0.10.0
+- **Kart og mobil:** mindre, kompakt kategorimeny for bygg, sentrerte symboler, små holdeplassmarkører uten H, kartmarkering av utbyggingsforslag, nye informasjonslag.
+- **Portefølje:** Næring og turisme har søk, eierskapsfilter og sortering med 20 virksomheter per side. Velg Selg flere, angi antall og kriterier, gjennomgå finansierte bud og godkjenn samlet. Underskuddsvirksomheter og vern av kulturtilbud er standard. Salget gir kommunal inntekt og endrer fremtidige kommunale driftsresultater. Valgfri automatisk avhending av tapsvirksomheter.
+- **Byfornyelse:** Plan og bygg kan i samarbeid med en etat omregulere, kjøpe inn og erstatte private regulerte tomter når det mangler byggeplass. Prosjekter vises på kartet og har kostnad, påvirkning, byggetid og fullmakter. Eksisterende offentlige bygg, regulert campus og veinett fjernes ikke automatisk. Avbrytelse gir ikke tilbake brukt innløsningskostnad.
+- **Privat marked:** fiktive spillaktører med etablerings- og oppkjøpsforslag, egne kapitalrammer, boligkvartaler, handel, hotell og industri; selskapene finansierer godkjente private prosjekter. Kjente kjedenavn brukes som simulerte virksomheter; merkene har enkle tekstsymboler, ikke offisielle logoer.
+- **Kjøpesenter:** butikkmiks og dekningsgrad, leieavtaler, forbruk, besøk, ansatte, lokal kundeetterspørsel, leietakerresultat, åpning og nedleggelse, valg av egen butikkmiks for kommunale kjøpesentre. Private aktører driver selv. Leietakeromsetningen er ikke kommunal inntekt.
+- **Regionale tjenester:** sykehusoversikt vurderer større befolkningsgrunnlag, avstand og kapasitet. Veiforbindelser og reisetid brukes til å dele tjenester med nabobydeler; små bydeler gir mindre utslag på kommunens samlede tillit. Tidligere sykehus beholdes. Gamle hendelser med manglende årsak får en forklarende etikett.
+- **Renovasjon:** ny etat, mottak, renovasjonsbiler, renhold, bemanning, avfallsdekning, avgifter, simulert overnattingsavgift og mulighet for å øremerke inntekten som regnskapsandel. Konkurranseutsetting for buss, renovasjon og gate-/vinterrenhold.
+- **Økonomi og politikk:** kommunale selskaper, aksjeandel, kapital, utbytte, regelmessig konjunktur, kommuneplanmål, nye utfordringer, månedlige rapporter, sesong- og klimahendelser, energiutbygging med forskjellige teknologier, forenklet kommunesammenslåing.
+- **Begrensninger:** individuelle innbyggere, selvstendige nabokommuner, reelle merkevarelogoer og full flyrute-/konkurransesimulering er ikke simulert. Effekter, avgifter og eiermyndighet er forenklet spilllogikk. Det kan ta flere sekunder å beregne en spillmåned i en stor by; faktisk iPhone-ytelse er ikke verifisert.
+
+## Testet
+Den eksisterende Solvik-lagringen med 510 024 innbyggere og 468 bygg er testet for migrering og gjenlagring. Oppstart, omregulering, privatfinansierte prosjekter, kjøpesentermiks, renovasjon, kommunalt selskap, regionsykehus og 20 samtidige virksomhetssalg er testet i JavaScript. Seks spillmåneder i storbyen og tolv i en ny kommune er gjennomført. En komplett fysisk iPhone-test er ikke gjennomført. 
+
+---
+
 # Kommune-Norge v0.9.0 – beredskap, investeringer og lokal utvikling
 
 Original norsk kommune- og bybyggingssimulator for mobil og PC. Ingen annonser, kjøp i appen eller eksterne datatjenester. Alle inntekter, utgifter, hendelser og finansielle verdier er simulerte.

@@ -25,7 +25,7 @@
 </style>
 </head>
 <body>
-<div id="startup09" role="status" aria-live="polite"><div class="bootcard"><img src="icon-192.png" alt="Kommune-Norge"><h1>Kommune-Norge</h1><p class="bootversion">v0.9.0</p><div id="bootTrack09" role="progressbar" aria-label="Oppstart" aria-valuemin="0" aria-valuemax="100" aria-valuenow="5"><div id="bootFill09"></div></div><div id="bootLine09"><span id="bootStage09">Starter spillet …</span><b id="bootPercent09">5 %</b></div><p id="bootTip09">Tips: Du kan velge favoritter i kommunemenyen.</p><button type="button" id="bootRetry09" hidden onclick="location.reload()">Prøv på nytt</button></div></div>
+<div id="startup09" role="status" aria-live="polite"><div class="bootcard"><img src="icon-192.png" alt="Kommune-Norge"><h1>Kommune-Norge</h1><p class="bootversion">v0.10.0</p><div id="bootTrack09" role="progressbar" aria-label="Oppstart" aria-valuemin="0" aria-valuemax="100" aria-valuenow="5"><div id="bootFill09"></div></div><div id="bootLine09"><span id="bootStage09">Starter spillet …</span><b id="bootPercent09">5 %</b></div><p id="bootTip09">Tips: Du kan velge favoritter i kommunemenyen.</p><button type="button" id="bootRetry09" hidden onclick="location.reload()">Prøv på nytt</button></div></div>
 <script>
 (function(){var get=function(id){return document.getElementById(id)},finished=false,failed=false;
 window.bootProgress09=function(n,t){if(finished||failed)return;get("bootFill09").style.width=n+"%";get("bootPercent09").textContent=n+" %";get("bootStage09").textContent=t;get("bootTrack09").setAttribute("aria-valuenow",n)};
@@ -84,6 +84,6 @@ setTimeout(function(){if(!finished&&!failed){get("bootTip09").textContent="Oppst
 </section>
 <div id="toast" role="status" aria-live="polite"></div>
 <dialog id="dialog"><div class="modal-head"><h2 id="modalTitle"></h2><button id="modalClose" aria-label="Lukk">×</button></div><div id="modalBody"></div></dialog>
-<script src="data.js" defer></script><script src="systems.js" defer></script><script src="finance.js" defer></script><script src="townmodel.js" defer></script><script src="regional.js" defer></script><script src="v08.js" defer></script><script src="v09.js" defer></script><script src="game.js" defer></script>
+<script src="data.js" defer></script><script src="systems.js" defer></script><script src="finance.js" defer></script><script src="townmodel.js" defer></script><script src="regional.js" defer></script><script src="v08.js" defer></script><script src="v09.js" defer></script><script src="v10.js" defer></script><script src="game.js" defer></script>
 </body>
 </html>

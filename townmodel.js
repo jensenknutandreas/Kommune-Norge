@@ -548,7 +548,7 @@ function drawRail(c,circle,cell){if(cell<5)return;
 }
 // Local issues and local results stay attached to the affected district.
 function districtEffects(s=state){s.districtEffects??=[];return s.districtEffects}
-function districtModifier(x,y){return districtEffects().filter(e=>e.sector===sectorId(x,y)&&e.until>state.month).reduce((n,e)=>n+e.business,0)+communityImpact09(sectorId(x,y)).trade}
+function districtModifier(x,y){return districtEffects().filter(e=>e.sector===sectorId(x,y)&&e.until>state.month).reduce((n,e)=>n+e.business,0)+communityImpact09(sectorId(x,y)).trade+cleanModifier10(sectorId(x,y))}
 function regionalIssue(){
  const ds=SECTORS.filter(s=>state.progress.unlocked.includes(s.id)).map(s=>{const homes=state.tiles.filter((t,k)=>t.zone==="residential"&&t.level>0&&sectorId(k%W,Math.floor(k/W))===s.id).length;return {s,homes}}).filter(d=>d.homes>=6);
  if(!ds.length||state.events.some(e=>e.kind==="district"&&(!e.resolved||state.month-e.month<7)))return false;
@@ -561,7 +561,7 @@ function regionalIssue(){
  state.events.unshift({id:state.nextId++,kind:"district",sector:d.id,title:data[0],text:data[1]+" Effekten gjelder først og fremst denne bydelen i seks måneder.",month:state.month,resolved:false,options:data[2]});return true
 }
 function districtResult(e,o){if(e.kind==="district"){districtEffects().push({id:e.id,sector:e.sector,name:e.title,business:o.business||0,until:state.month+6,month:state.month});log("Lokalt resultat i "+state.districts[e.sector]+": "+(o.business>=0?"+":"")+fmt(o.business*100)+" % lokal etterspørsel i seks måneder.")}}
-function districtInfo(){return '<section class="panel"><h2>Bydeler og lokale konsekvenser</h2>'+SECTORS.filter(s=>state.progress.unlocked.includes(s.id)).map(s=>{let e=districtEffects().filter(e=>e.sector===s.id&&e.until>state.month),p=sectorPopulation(s.id);return '<div class="grant-row"><div><b>'+esc(state.districts[s.id]||s.name)+'</b><p>'+fmt(p)+' innbyggere (anslag)'+(e.length?' · '+e.map(x=>esc(x.name)+" ("+(x.business>=0?"+":"")+fmt(x.business*100)+" % lokal etterspørsel til "+date({month:x.until})+")").join(" · "):'')+'</p></div>'+button("Navn","district-name-"+s.id)+'</div>'}).join("")+'</section>'}
+function districtInfo(){return '<section class="panel"><h2>Bydeler og lokale konsekvenser</h2>'+SECTORS.filter(s=>state.progress.unlocked.includes(s.id)).map(s=>{let e=districtEffects().filter(e=>e.sector===s.id&&e.until>state.month),p=sectorPopulation(s.id);return '<div class="grant-row"><div><b>'+esc(state.districts[s.id]||s.name)+'</b><p>'+fmt(p)+' innbyggere (anslag)'+(e.length?' · '+e.map(x=>esc(x.name||"Tidligere lokal hendelse (årsak ikke lagret)")+" ("+(x.business>=0?"+":"")+fmt(x.business*100)+" % lokal etterspørsel til "+date({month:x.until})+")").join(" · "):'')+'</p></div>'+button("Navn","district-name-"+s.id)+'</div>'}).join("")+'</section>'}
 function sectorPopulation(id){return laborMarket().districts.find(d=>d.id===id)?.population||0}
 
 // Public works pipeline: paid investments reserve a site until commissioning.
@@ -740,9 +740,9 @@ function laborMarket(){
  if(t.zone==="residential"){d.homes+=t.level;homes+=t.level}
  if(t.zone==="commercial"){let n=t.level*67;d.jobs+=n;commercial+=n}
  if(t.zone==="industry"){let n=t.level*94;d.jobs+=n;industry+=n}}
- let structural=laborState().baseJobs,publicJobs=0,venueJobs=0;
+ let structural=Math.round(laborState().baseJobs*(.85+.15*marketFactor10())),publicJobs=0,venueJobs=0;
  for(let a of state.assets){let n=a.bankrupt||(a.owner==="private"&&a.business?.open===false)?0:Math.round(assetOps(a).staff+(a.business?.open===false?0:parkStats(a).staff)),d=districts[sectorId(a.x,a.y)];if(d){d.jobs+=n;let h=housingLevel(a);d.homes+=h;homes+=h}if(BUSINESS[a.type]||a.owner==="private")venueJobs+=n;else publicJobs+=n}
- for(let j of localGrantJobs09()){let d=districts[j.id];if(d){d.jobs+=j.jobs;venueJobs+=j.jobs}}
+ for(let j of [...localGrantJobs09(),...mallJobs10()]){let d=districts[j.id];if(d){d.jobs+=j.jobs;venueJobs+=j.jobs}}
  let busJobs=state.routes.filter(r=>r.active).reduce((n,r)=>n+r.buses*2,0);
  let workforce=Math.round(state.pop*.52);
  let weighted=Object.values(districts).reduce((n,d)=>n+d.homes*regionWeight(d.id),0);for(let d of Object.values(districts)){d.population=Math.round(state.pop*d.homes*regionWeight(d.id)/Math.max(1,weighted));d.workers=Math.round(workforce*d.homes*regionWeight(d.id)/Math.max(1,weighted));d.jobs=Math.round(d.jobs+structural*regionBaseShare(d.id,d.homes,homes));d.gap=Math.max(0,d.workers-d.jobs)}
