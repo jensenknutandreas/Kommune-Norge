@@ -95,7 +95,11 @@ dialog{max-height:calc(90dvh - var(--safe-bottom) - var(--safe-top));margin:auto
 #demolishQuick small{font-size:10px;font-weight:800;line-height:1.1;margin-top:2px}
 #demolishQuick.active{background:#a63829;border-color:#ffceaa;box-shadow:0 0 0 2px #fff0c5,0 3px 10px #34170d55}
 #undoQuick{background:#187264}
-#tileInfo .quick-removal{margin:4px 0 8px}
-#tileInfo .quick-danger{border:1px solid #ba5c48;background:#fff1eb;color:#992e20;font-weight:750;min-height:41px}
+/* Destructive action stays subordinate to inspection and operations. */
+#tileInfo .quick-removal{display:flex;justify-content:flex-end;align-items:center;padding-top:8px;margin:10px 0 0;border-top:1px solid #cbdad3}
+#tileInfo .quick-removal .quick-danger{width:auto;max-width:100%;margin:0;padding:9px 12px;min-height:44px;border:1px solid #beaaa2;background:transparent;color:#8a4237;font-size:12px;font-weight:600;line-height:1.2}
+#tileInfo .quick-removal .quick-danger:is(:hover,:focus-visible){border-color:#a34d3c;background:#fff1eb;color:#992e20}
+#demolishQuick small{color:#f6ddd4}
+
 #tileInfo .district-summary{border-bottom:0;border-top:1px solid #cbdad3;margin:12px 0 0;padding:10px 0 0}
 @media(orientation:landscape) and (max-height:500px){.map-actions{gap:3px}.map-actions button{width:32px;height:31px}#demolishQuick span{font-size:16px}#demolishQuick small{font-size:9px}}
