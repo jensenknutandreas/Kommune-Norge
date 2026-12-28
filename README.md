@@ -1,11 +1,16 @@
-# Kommune-Norge v0.6.1 – levende bydeler og regional utvikling
+# Kommune-Norge v0.6.2 – levende bydeler og regional utvikling
 Original norsk kommune- og bybyggingssimulator, tilpasset mobil. Ingen reklame, kjøp i appen eller ekstern database. Alle beløp, innbyggerbehov og driftsresultater er simulerte.
 
 ## Oppdatering
 1. Åpne det eksisterende spillet og velg ☰ > Eksporter lagring på enheten du spiller på. Behold JSON-filen som sikkerhetskopi.
 2. Pakk ut ZIP-en og last opp alle 13 filene til roten av det samme GitHub-prosjektet. Commit changes og vent til GitHub Pages er ferdig.
-3. Åpne spillet mens du er på nett. Lukk det og åpne igjen hvis gammel versjon vises. Månedslinjen øverst skal vise v0.6.1.
+3. Åpne spillet mens du er på nett. Lukk det og åpne igjen hvis gammel versjon vises. Månedslinjen øverst skal vise v0.6.2.
 4. Ikke slett appen eller nettstedsdata. Samme lagringsnøkler og samme nettadresse brukes. v0.3/v0.4/v0.4.1-lagringer på 72 × 54 kart migreres til 162 × 126 uten flytting av eksisterende koordinater, og gamle v0.1/v0.2-lagringer støttes også. Import av sikkerhetskopi erstatter aktiv lagring.
+
+## Nytt i v0.6.2
+- Tidligere kunne Priser og drift bare godta inntil 150 årsverk. Nå vokser grensen med ferdigstilt kapasitet og kartareal, samt bemanningsbehovet på åpne attraksjoner. Samme grense brukes i driftsregnskapets bemanningsskjema. Eldre bemanningsvedtak beholdes.
+- Grunnbemanning og attraksjonenes automatiske årsverk vises separat. Du kan se total lønn, forventede utgifter og om de overstiger driftsbudsjettet. Direktørens anbefaling tar hensyn til parkens størrelse. Utvidelsesprosjekter gir økt grense først etter ferdigstillelse.
+- Ingen tvungne bemanningsøkninger. Lagringsformat uendret. Alle funksjoner fra v0.6.1 følger med.
 
 ## Nytt i v0.6.1
 - Riveknapp merket **Riv** på høyre side av kartet. Trykk én gang for rivemodus, trykk på et felt eller dra over flere. Trykk knappen igjen eller Ferdig for å avslutte.

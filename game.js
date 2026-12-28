@@ -73,7 +73,7 @@ function resolveEvent(e,choice){let a=byId(e.asset);if(!a||a.owner!=="municipal"
  if(choice==="repair")a.condition=clamp(a.condition+20,0,100);if(choice==="rehab")a.condition=90;if(choice==="replace"){a.condition=100;a.age=0}if(choice==="defer"){state.satisfaction=clamp(state.satisfaction-3,0,100);a.condition=Math.max(15,a.condition-5)}else state.satisfaction=clamp(state.satisfaction+(choice==="replace"?2:1),0,100);
  e.resolved=true;state.progress.serviceCases++;e.choice={repair:"Reparert",rehab:"Rehabilitert",replace:"Erstatningsbygg",defer:"Utsatt"}[choice];e.cost=cost;log(e.title+": "+e.choice+".");save();closeModal();render();toast("Vedtaket er gjennomført.")}
 function render(){
- overviewDirty=true;invalidateCatchment();invalidateRegion();invalidateMaritime();$("#townName").textContent=state.name;$("#date").textContent=date()+" · v0.6.1";let b=budget();
+ overviewDirty=true;invalidateCatchment();invalidateRegion();invalidateMaritime();$("#townName").textContent=state.name;$("#date").textContent=date()+" · v0.6.2";let b=budget();
  $("#metrics").innerHTML=[
  ["◈","Disponibelt",kr(fiscalStatus(b).free),fiscalStatus(b).free===0?"bad":"","finance"],["↗","Per måned",(b.net>=0?"+":"")+kr(b.net),b.net>=0?"good":"bad","finance"],["♟","Innbyggere",fmt(state.pop),"","municipality"],["♥","Tillit",fmt(state.satisfaction)+" %",state.satisfaction>=60?"good":"bad","politics"]].map(([ico,label,value,cls,target])=>'<button class="hud-stat" data-hud="'+target+'"><span class="ico">'+ico+'</span><span><small>'+label+'</small><b class="'+cls+'">'+value+'</b></span></button>').join("");
  $("#metrics").querySelectorAll("[data-hud]").forEach(el=>el.onclick=()=>openPanel(el.dataset.hud));
