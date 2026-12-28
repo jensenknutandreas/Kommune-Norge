@@ -27,9 +27,11 @@
  <button id="zoomIn" aria-label="Zoom inn" title="Zoom inn">+</button>
  <button id="zoomOut" aria-label="Zoom ut" title="Zoom ut">−</button>
  <button id="resetMap" aria-label="Vis hele kommunen" title="Vis hele kommunen">⌂</button>
+ <button id="layerToggle" aria-label="Kartlag" title="Kartlag">▧</button>
  <button id="minimapToggle" aria-label="Oversiktskart" title="Oversiktskart">▦</button>
 </div>
 <div id="minimapWrap" hidden><canvas id="minimap" aria-label="Oversiktskart. Trykk for å flytte hovedkartet."></canvas></div>
+<div id="layerLegend" class="layer-legend" hidden></div>
 <div id="statusHint" class="status-hint">Dra for å flytte · knip for å zoome</div>
 <section class="inspector" id="inspector" hidden>
  <div class="inspector-top"><span>VALGT PÅ KARTET</span><button id="closeInspector" aria-label="Lukk">×</button></div>
@@ -56,6 +58,6 @@
 </section>
 <div id="toast" role="status" aria-live="polite"></div>
 <dialog id="dialog"><div class="modal-head"><h2 id="modalTitle"></h2><button id="modalClose" aria-label="Lukk">×</button></div><div id="modalBody"></div></dialog>
-<script src="data.js" defer></script><script src="systems.js" defer></script><script src="finance.js" defer></script><script src="townmodel.js" defer></script><script src="game.js" defer></script>
+<script src="data.js" defer></script><script src="systems.js" defer></script><script src="finance.js" defer></script><script src="townmodel.js" defer></script><script src="regional.js" defer></script><script src="game.js" defer></script>
 </body>
 </html>

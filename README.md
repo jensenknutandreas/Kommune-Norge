@@ -1,11 +1,25 @@
-# Kommune-Norge v0.5.2 – levende næringsliv og større anlegg
+# Kommune-Norge v0.6 – levende bydeler og regional utvikling
 Original norsk kommune- og bybyggingssimulator, tilpasset mobil. Ingen reklame, kjøp i appen eller ekstern database. Alle beløp, innbyggerbehov og driftsresultater er simulerte.
 
 ## Oppdatering
 1. Åpne det eksisterende spillet og velg ☰ > Eksporter lagring på enheten du spiller på. Behold JSON-filen som sikkerhetskopi.
-2. Pakk ut ZIP-en og last opp alle 12 filene til roten av det samme GitHub-prosjektet. Commit changes og vent til GitHub Pages er ferdig.
-3. Åpne spillet mens du er på nett. Lukk det og åpne igjen hvis gammel versjon vises. Månedslinjen øverst skal vise v0.5.2.
+2. Pakk ut ZIP-en og last opp alle 13 filene til roten av det samme GitHub-prosjektet. Commit changes og vent til GitHub Pages er ferdig.
+3. Åpne spillet mens du er på nett. Lukk det og åpne igjen hvis gammel versjon vises. Månedslinjen øverst skal vise v0.6.
 4. Ikke slett appen eller nettstedsdata. Samme lagringsnøkler og samme nettadresse brukes. v0.3/v0.4/v0.4.1-lagringer på 72 × 54 kart migreres til 162 × 126 uten flytting av eksisterende koordinater, og gamle v0.1/v0.2-lagringer støttes også. Import av sikkerhetskopi erstatter aktiv lagring.
+
+## Nytt i v0.6
+- **Bydelsinnsikt:** Trykk på en kartblokk og åpne Bydelsinnsikt, eller velg Kommune > Bydelsinnsikt. Se lokal tilfredshet, befolkning, boligkapasitet, boligpriser og husleie, aldersgrupper, jobber, arbeidsledighet, pendlerstrømmer, reisetid, kollektivdekning, skole-, barnehage-, omsorgs- og fritidsdekning, forsyning, natur og turisme. Hver bydel registrerer utviklingen måned for måned.
+- **Kartlag:** Trykk på ▧ på høyre side av kartet. Velg trivsel, jobber, reisevei, kollektiv, boligpress, skoler, trafikk, forsyning, natur, turisme eller vanlig kart. Fargene er simulerte nøkkeltall på bydelsnivå.
+- **Arbeidsplasser og migrasjon:** Arbeidsstyrken fordeles etter boligområder og endringer i lokal attraktivitet. Tilgjengelige jobber fordeles først lokalt, deretter langs sammenhengende veinett og aktive kollektivruter. Dårlig tilgjengelighet bidrar til ledighet, sosialhjelp og utflytting. Næringsetterspørselen tar hensyn til boligfordeling.
+- **Privat næringsliv:** Private bedrifter søker om å bygge for egen regning. Åpne Kommune > Privat næringsliv, godkjenn manuelt eller la planleggingsenheten behandle automatisk. Se egen finansiering, resultat, antall ansatte, ferdigstilling og eventuelle konkurser. Private eiere kan forsøke å effektivisere eller overta stengte virksomheter igjen.
+- **Havn, fiskeri og luftfart:** Bygg cruisekai, fiskerihavn, fiskeforedling, godshavn, regional flyplass eller kommunale utleieboliger. Kystanlegg må ha sjøkontakt; flyplass må dekke minst 4 kartfelt. Drift beregnes etter sesong, adkomst, kapasitet, pris og kvalitet. Turister fra cruise/fly inngår i turismeprognosen. Fiskeforedling begrenses av råstoff fra fiskeri og godsimport. Trykk på virksomheten for driftsregnskap eller takster.
+- **Anbud:** Når du bestiller et kommunalt bygg, får du tre entreprenørtilbud umiddelbart. Velg pris, tid og forventet kvalitet, la administrasjonen velge eller bygg direkte. Risiko for forsinkelse gir faktisk endret ferdigdato. Anbud har egen oversikt; automatiske etatsprosjekter får entreprenør innen vedtatt ramme.
+- **Samferdsel:** Under Kommune > Samferdsel kommer foreslåtte bomringer med plassering ved eksisterende innfartsveier, passeringer, bruttoinntekt, driftskostnad, investering og tillitseffekt. Velg takst, timesregel, rabatt og passeringstak; kun spilleren kan vedta og sende samlet søknad. Stasjonene åpner bare etter godkjenning. Forslag markeres med oransje spørsmålstegn og vises også i varsel øverst på kartet.
+- **Bussterminaler og ekspressbuss:** Samferdsel kan bygge terminaler ved befolknings- og arbeidsplassknutepunkter innen vedtatt ramme. Når terminaler er klare og veitilknytningen har et tilstrekkelig passasjergrunnlag, konkurranseutsettes ekspresslinjer med tre fiktive operatørtilbud. Lilla ruter på kartet, lavere takst, lavere beregnet driftskostnad og oppstart neste måned. Bygging og anbud er delegert som standard; kan styres under direktørens mandat.
+- **Lokalavisen:** Kommune > Lokalavisen viser faktisk utvikling i bydelene, åpninger, byggekontrakter, investeringer og lokal økonomi. Avisen har også kommunens journal.
+- **Økonomisk utsikt:** Enkel fireårsprognose i Økonomi, uten nye bindinger eller obligatoriske ventetider. 80 utfordringer totalt, inkludert bydelsmål, private investeringer, kontrakter, fiskeri, cruise og boliger.
+- v0.5.2-funksjoner og lagringsnøkkel er beholdt. Eldre lagringer får nye regionale data automatisk; arbeidsmarkedet beregnes på nytt etter tilgjengelighet, så nøkkeltall kan endre seg etter oppdateringen.
+- Testet ved simulering av lagringsmigrasjon fra v0.5.2, kartlag, privat byggesak, anbud, havn, manuell bomringgodkjenning, automatisk bussterminal og ekspressanbud samt lagring/gjenåpning samt regresjonstester fra tidligere versjoner. Den nye modellen er aggregert på bydelsnivå; den simulerer ikke hver innbygger eller bil. Visuell testing på fysisk iPhone gjenstår.
 
 ## Nytt i v0.5.2
 - Bygg virksomheter over 1–36 sammenhengende kartfelt, eller utvid eksisterende og påbegynte anlegg til maksimalt 64 felt totalt. Velg bredde/dybde fra øvre venstre rute; senere utvidelse velges via virksomhetens drift eller prosjektdetaljer. Alle felt har samme anleggs-ID.

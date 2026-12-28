@@ -77,3 +77,14 @@ dialog{max-height:calc(90dvh - var(--safe-bottom) - var(--safe-top));margin:auto
 .coin-big{color:#8a621c;font-size:20px;font-weight:800}.sector-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.sector-grid button{padding:8px 4px;font-size:12px;text-align:left;min-height:64px;white-space:normal}.sector-grid small{display:block;font-size:10px}.sector-grid .owned{background:#d4e9ce;color:#347454;opacity:1}.sector-grid .locked{background:#d7dfdf;color:#60787c}
 @media(max-width:600px){.hud .time-controls #next span{display:none}.hud .time-controls #next{min-width:28px;padding:0 8px}.hud .time-controls #speed{font-size:12px;min-width:32px;padding:0 5px}.town strong{max-width:31vw}.level-badge{padding:4px 8px;font-size:11px}.map-actions,#minimapWrap{top:calc(132px + var(--safe-top))}.business-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.sector-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.sector-grid button{font-size:11px}.build-mode #routeFinish{font-size:12px;padding:6px}.build-mode small{font-size:10px}}
 .progress-hud{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.hud-alert{border-radius:10px;background:#643b2be8;color:#ffe9c6;border:1px solid #fff3dd44;padding:5px 9px;font-size:11px;box-shadow:0 2px 9px #21362344}.inspector .row button{width:auto!important;font-size:11px;padding:4px 6px!important;margin:0 0 5px!important}
+
+/* District overlays stay compact and do not cover map controls. */
+.layer-legend{position:fixed;left:12px;top:calc(env(safe-area-inset-top,0px) + 128px);z-index:5;max-width:calc(100% - 100px);background:#17383bec;color:#fff;padding:8px 12px;border:1px solid #9ebbb3;border-radius:12px;box-shadow:0 2px 9px #172c3933;pointer-events:none}
+.layer-legend b,.layer-legend small{display:block}.layer-legend small{font-size:11px;color:#d5e6dc;margin-top:3px}
+.layer-choice{text-align:left;display:flex;flex-direction:column;gap:4px;padding:12px;min-height:46px}.layer-choice small{font-weight:400;opacity:.85}
+#layerToggle.active{background:#087b66;color:white}.district-summary{border-bottom:1px solid #cbdad3;padding-bottom:10px;margin-bottom:10px}
+.district-summary button{width:100%;margin-top:5px}
+@media(max-width:480px){.layer-legend{top:calc(env(safe-area-inset-top,0px) + 143px)}}
+.layer-legend{top:calc(150px + var(--safe-top))}
+@media(max-width:600px){.layer-legend{top:calc(133px + var(--safe-top))}}
+@media(orientation:landscape) and (max-height:500px){.map-actions{top:calc(95px + var(--safe-top))}.map-actions button{height:34px;width:34px}.layer-legend{top:calc(100px + var(--safe-top))}}
