@@ -1,11 +1,29 @@
-# Kommune-Norge v0.7.0 – levende bydeler, utdanning og campus
-Original norsk kommune- og bybyggingssimulator, tilpasset mobil. Ingen reklame, kjøp i appen eller ekstern database. Alle beløp, innbyggerbehov og driftsresultater er simulerte.
+# Kommune-Norge v0.8.0 – byutvikling, boligpolitikk og langsiktige investeringer
 
-## Oppdatering
-1. Åpne det eksisterende spillet og velg ☰ > Eksporter lagring på enheten du spiller på. Behold JSON-filen som sikkerhetskopi.
-2. Pakk ut ZIP-en og last opp alle 13 filene til roten av det samme GitHub-prosjektet. Commit changes og vent til GitHub Pages er ferdig.
-3. Åpne spillet mens du er på nett. Lukk det og åpne igjen hvis gammel versjon vises. Månedslinjen øverst skal vise v0.7.0.
-4. Ikke slett appen eller nettstedsdata. Samme lagringsnøkler og samme nettadresse brukes. v0.3/v0.4/v0.4.1-lagringer på 72 × 54 kart migreres til 162 × 126 uten flytting av eksisterende koordinater, og gamle v0.1/v0.2-lagringer støttes også. Import av sikkerhetskopi erstatter aktiv lagring.
+Original norsk kommune- og bybyggingssimulator for mobil og PC. Ingen annonser, kjøp i appen eller eksterne datatjenester. Alle økonomiske og demografiske beregninger er forenklede spillmodeller.
+
+## Oppdatering uten å begynne på nytt
+1. Åpne det eksisterende spillet og velg ☰ → Eksporter lagring på enheten du spiller på. Behold JSON-filen privat.
+2. Pakk ut ZIP-en. Last opp alle 14 filene direkte til roten av det samme GitHub-prosjektet. Velg Commit changes. Vent på at GitHub Pages er ferdig.
+3. Åpne appen mens du er på nett. Lukk den og åpne igjen hvis den viser en eldre versjon. Datoen skal vise v0.8.0.
+4. Ikke slett appen eller nettstedsdata. Lagringsnøkler og kartkoordinater er uendret. Ved migrering forsøker spillet å ta en lokal kopi av den gamle lagringen; eksport til fil anbefales likevel. Import erstatter den aktive lagringen.
+
+## Nytt i v0.8.0
+- **Boligpolitikk og utbygging:** private utbyggere foreslår konkrete boligprosjekter i bydelene. Lilla tomter på kartet viser hvor de ønsker å bygge. Åpne avtalen, vurder faktisk antall boliger, total investering og ønsket kommunal medfinansiering. Du kan godkjenne, forhandle eller avslå. Byggearbeidet vises på kartet og private boliger åpner etter byggetiden. Se tidligere avtaler i bydelen. Du kan også be om et forslag selv.
+- **Kommunal boligbygging:** bygg utleieboliger eller boliger for salg. Pris påvirker simulerte salg, og inntekter bokføres når salgene skjer. Velg bydelens arealpolitikk og en tidsbegrenset boligstøtteordning; Plan og bygg kan dele ut vedtatte tilskudd automatisk.
+- **Prosjektstyring:** åpne prosjektene fra kartet eller prosjektoversikten. Pause, gjenoppta, avbryt før åpning og få beregnet refusjon av uutført kommunal investering (85 %). Bruk bycoins til å forkorte byggetiden 25 %, 50 % eller fullføre med en gang. Ikke alle prosjekttyper kan fremskyndes (f.eks. separate baneprosjekter).
+- **Bycoins og nivå:** nye nivåkrav og gradvis dyrere arealutvidelse. Eksisterende åpnede bydeler forblir åpne. Nye utfordringer og varige utviklingsfordeler kan låses opp med bycoins; ingen ekte penger.
+- **Campus:** reserver områder ved universitet, se studenttall, kapasitet, etterspørsel etter studentboliger og leieinntekt. Sett mål for studentboligdekning. Utvid areal ved å markere flere ruter. Direktøren vurderer utbygging basert på ledig areal, veiadkomst, mandat og penger.
+- **Samferdsel:** etterspørsel varierer etter rute, befolkning, stopp, arrangement og tilgjengelighet. Automatisk tilpasning av bussflåten innen vedtatt ramme. Bomforslag med varierte satser, enkeltstasjoner og rushtid. Velg valgfri takstjustering. Bydelsoversikt og samlet driftsoversikt viser bom, buss, bane, vei og nedbetaling. Earmarking vises som beregnet regnskapsandel, ikke en egen bankkonto.
+- **Veifinansiering:** ved manuell planlegging av fylkes- og riksveier kan du velge kommunal andel, ekstern finansiering og bompengefinansiert prosjektgjeld, med simulert søknad og byggetid. Aktive prosjektbommer betaler ned gjelden. Dette er spillregler, ikke faktiske norske finansieringsordninger.
+- **Tilskudd:** søk midler til relevante konkrete byggeprosjekter. Du kan ikke motta samme prosjekttilskudd flere ganger; refundert tilskudd returneres ved avbrudd.
+- **Bydeler og drift:** behov og faktisk tjenestebruk fordeles på relevante nærliggende områder uten å telle hele kapasiteten i alle bydeler. Mer lokale konsekvenser og reelle årsaksforklaringer. Direktoratoversikt med mandat og økonomi, samt nye prioriteringer.
+- **Ytelse:** færre gjentakelser av dyre beregninger, hurtigbuffer for lokale tjenester og transport og offline-fremdrift i mindre arbeidsbolker. Store kommuner kan fortsatt være tunge på mobilen.
+
+## Testing og begrensninger
+Koden er syntakskontrollert. Simulasjons- og migreringstester har brukt en eldre lagring samt nye spill. Kartreservasjon, prosjektavbrudd, bycoins og ferdig privat utbygging er testet. Det har ikke vært mulig å kjøre en full ende-til-ende-test i en faktisk mobilnettleser her. Behold alltid eksportert sikkerhetskopi før publisering. Dette er en utvidelse av det eksisterende spillet, ikke en fullstendig omskriving.
+
+## Tidligere oppdateringer
 
 ## Nytt i v0.7.0 – identitet, kapasitet og utdanning
 - Fritidsklubber får fiktive identitetsnavn (f.eks. Gnist, Frisonen, Verkstedet, Loftet) sammen med bydelen. Andre automatisk navngitte virksomheter får lokale navn i stedet for nummererte kopier. Egne navnevalg bevares så langt de kan skjelnes fra eldre automatnavn.

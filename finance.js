@@ -74,11 +74,11 @@ function fiscalRoll(){
  if(f.year===y)return;
  f.lastYear={year:f.year,used:f.used,limit:f.limit+f.carry+f.grant+f.loanCredit+(f.saleCredit||0)};
  f.carry=Math.min(ordinaryIncome()*.035,Math.max(0,f.limit+f.carry-f.used));
- f.year=y;f.used=0;f.grant=0;f.loanCredit=0;f.saleCredit=0;f.limit=Math.max(12,ordinaryIncome()*.085);
+ f.year=y;f.used=0;f.grant=0;f.loanCredit=0;f.saleCredit=0;f.limit=Math.max(12,ordinaryIncome()*(city08().capitalPolicy??.085));
  log("Nytt budsjettår. Investerings- og tiltaksrammen er fornyet.");
 }
 function fiscalStatus(b=null){
- b=b||budget();let f=state.fiscal;
+ b=b||monthlyReserve08||budget();let f=state.fiscal;
  const factor=state.difficulty==="relaxed"?.75:state.difficulty==="difficult"?1.4:1.1;
  const reserve=Math.max(5,b.totalOut*factor),available=Math.max(0,state.cash-reserve);
  const remaining=Math.max(0,f.limit+f.carry+f.grant+f.loanCredit+(f.saleCredit||0)-f.used);
