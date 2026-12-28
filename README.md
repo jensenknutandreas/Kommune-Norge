@@ -1,11 +1,21 @@
-# Kommune-Norge v0.5.1 – bedre byplanlegging
+# Kommune-Norge v0.5.2 – levende næringsliv og større anlegg
 Original norsk kommune- og bybyggingssimulator, tilpasset mobil. Ingen reklame, kjøp i appen eller ekstern database. Alle beløp, innbyggerbehov og driftsresultater er simulerte.
 
 ## Oppdatering
 1. Åpne det eksisterende spillet og velg ☰ > Eksporter lagring på enheten du spiller på. Behold JSON-filen som sikkerhetskopi.
 2. Pakk ut ZIP-en og last opp alle 12 filene til roten av det samme GitHub-prosjektet. Commit changes og vent til GitHub Pages er ferdig.
-3. Åpne spillet mens du er på nett. Lukk det og åpne igjen hvis gammel versjon vises. Månedslinjen øverst skal vise v0.5.1.
+3. Åpne spillet mens du er på nett. Lukk det og åpne igjen hvis gammel versjon vises. Månedslinjen øverst skal vise v0.5.2.
 4. Ikke slett appen eller nettstedsdata. Samme lagringsnøkler og samme nettadresse brukes. v0.3/v0.4/v0.4.1-lagringer på 72 × 54 kart migreres til 162 × 126 uten flytting av eksisterende koordinater, og gamle v0.1/v0.2-lagringer støttes også. Import av sikkerhetskopi erstatter aktiv lagring.
+
+## Nytt i v0.5.2
+- Bygg virksomheter over 1–36 sammenhengende kartfelt, eller utvid eksisterende og påbegynte anlegg til maksimalt 64 felt totalt. Velg bredde/dybde fra øvre venstre rute; senere utvidelse velges via virksomhetens drift eller prosjektdetaljer. Alle felt har samme anleggs-ID.
+- Opplevelsespark: planlegg karusell, pariserhjul, familiebane, berg-og-dal-bane, vannattraksjon, fritt fall, lekeland og scene. Attraksjonene tar plass, koster investering og løpende drift, har byggetid og øker kapasitet og turistattraktivitet. Hotell, camping, restauranter og attraksjoner i nærheten får lokale turistsynergier.
+- Kommune > Næring og turisme > Ansett direktør / mandat: velg økonomi-, vekst-, kvalitets- eller balansert profil. Lønn trekkes i driftsbudsjettet. Delegert direktør vurderer pris, bemanning, åpningstid, markedsføring og driftsramme. Se endret prognose og faktisk resultat i virksomhetens drift. Ved manuell endring av driften unntas virksomheten automatisk fra direktørstyring; slå den på igjen i virksomheten.
+- Legg kommunale kommersielle virksomheter ut for salg. Private aktører gir bud over tid; velg selv om du aksepterer. Salgsbeløpet legges til kasse og investeringsramme. Privat eier har egne inntekter og utgifter; kommunen kan fortsatt se driften, men ikke styre den. Salg overfører hele anlegget. Driftsgaranti vises i avtalen; private aktører holder tilbudet åpent og forsøker å forbedre driften.
+- Kommune > Arbeidsmarked og NAV: jobbtilbud, arbeidsstyrke, ledighet, ledige stillinger og kommunale sosialhjelpsutgifter. Ledighet gir lavere attraktivitet og ved vedvarende mangel på jobber utflytting. Arbeidsplasser kommer fra utbygde nærings-/industritomter, bemannede bygg og turistvirksomheter. Økonomi og næring kan regulere nye næringstomter automatisk; private byggesaker og ferdigstillelse skaper arbeidsplassene. Ved migrering fra eldre lagringer estimeres eksisterende arbeidsliv én gang for å unngå brå, kunstig høy ledighet.
+- Kultur og reiseliv bygger ved delegert mandat etter etterspørsel, tilgjengelige tomter, konkurranse, byggetid og vedtatt ramme. Utbygging vurderes på nytt når mandat vedtas. Ekstrem ekspansjon tillater inntil tre nye prosjektstarter per vurdering. Økonomi, oppvekst, teknisk og samferdsel har fortsatt egne automatiske tiltak. Midler skal ikke brukes bare for å bruke dem.
+- Utzooming bruker forenklet, bufret kartgrafikk, færre detaljer og samlede tegningsoppdateringer. Bussanimasjon stanses ved stor utzooming; månedsskiftet utsettes under aktiv kartgest. Faktisk iPhone-ytelse varierer med størrelse på kommunen.
+- Beholder det gamle lagringsformatet, med nye valgfrie datafelt. Ingen nullstilling ved oppdatering.
 
 ## Nytt i v0.5.1
 - Veidirektøren vurderer etterspørsel og ledig byggeareal per bydel. Nye gater bygges som sammenhengende strekk og får minst to tomter mellom parallelle veier. Ekstrem ekspansjon gir ikke fritak for avstands- og tetthetsregler.
